@@ -125,7 +125,7 @@ export function OverviewPanel({ onNavigate }: { onNavigate: (section: string) =>
         </div>
         {data.onboarding?.canManageDemo && !data.onboarding.hasQuote && !data.onboarding.hasDemoData && (
           <div className="onboarding-demo-bar">
-            <span><Sparkles/>Quer explorar o sistema preenchido em 10 segundos? Carregue um conjunto de exemplo (insumos, máquina, cliente e orçamento).</span>
+            <span><Sparkles/>Quer explorar o sistema preenchido em 10 segundos? Carregue um pacote de exemplo (clientes, orçamentos, produção, agenda, estoque e financeiro).</span>
             <Button type="button" size="sm" variant="outline" disabled={demoBusy} onClick={() => void toggleDemoData("seed")}>
               <Sparkles/>{demoBusy ? "Carregando..." : "Carregar dados de exemplo"}
             </Button>
