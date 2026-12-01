@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { BarChart3, Boxes, Building2, Calculator, CircleDollarSign, ClipboardList, CreditCard, Factory, Gavel, Home, LogOut, MessageSquareMore, Plus, Scissors, Search, UserCog, Users } from "lucide-react";
+import { BarChart3, Boxes, Building2, Calculator, CircleDollarSign, ClipboardList, CreditCard, Factory, Gavel, Home, LogOut, MessageCircle, MessageSquareMore, Plus, Scissors, Search, UserCog, Users } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -203,7 +203,22 @@ export function ManagementDashboard({ userName, initialSection = "visao-geral", 
         );
       })}
     </SidebarContent>
-    <SidebarFooter><SidebarMenu><SidebarMenuItem><form action="/auth/signout" method="post"><SidebarMenuButton type="submit"><LogOut/><span>Sair da conta</span></SidebarMenuButton></form></SidebarMenuItem></SidebarMenu></SidebarFooter>
+    <SidebarFooter><SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          tooltip="Suporte WhatsApp (43) 97400-6049"
+          onClick={() => {
+            const orgName = organizations.find((item) => item.id === activeOrganizationId)?.trade_name;
+            const msg = `Olá! Preciso de suporte no NexoFab${orgName ? ` (Empresa: ${orgName})` : ""}.`;
+            window.open(`https://wa.me/5543974006049?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+          }}
+        >
+          <MessageCircle />
+          <span>Suporte WhatsApp</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem><form action="/auth/signout" method="post"><SidebarMenuButton type="submit"><LogOut/><span>Sair da conta</span></SidebarMenuButton></form></SidebarMenuItem>
+    </SidebarMenu></SidebarFooter>
   </Sidebar><SidebarInset className="dash-shell">
     <header className="dash-header"><SidebarTrigger/><label className="organization-switcher"><Building2/><select aria-label="Empresa ativa" value={activeOrganizationId} disabled={switchingOrganization} onChange={(event) => void switchOrganization(event.target.value)}>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.trade_name}</option>)}</select></label><div className="dash-search"><Search/><Input aria-label="Buscar nesta área" placeholder="Buscar clientes, orçamentos, ordens..." value={search} onChange={(event) => setSearch(event.target.value)}/></div>{canCreateQuote && <Button className="dash-new-quote" onClick={() => { setQuoteOpenRequest(null); setQuotePrefill(null); selectSection("orcamentos"); setQuoteComposer((value) => value + 1); }}><Plus/><span>Novo orçamento</span></Button>}<NotificationCenter onOpenQuotes={(quoteId) => { setQuoteComposer(0); setQuotePrefill(null); if (quoteId) setQuoteOpenRequest({ id: quoteId, request: Date.now() }); selectSection("orcamentos"); }} onOpenProduction={() => { setQuoteComposer(0); selectSection("producao"); }} onOpenAttendance={() => { setQuoteComposer(0); selectSection("atendimentos"); }}/><div className="user-chip"><span>{userName.slice(0, 1).toUpperCase()}</span><div><b>{userName.split("@")[0]}</b><small>{activeRole === "owner" ? "Proprietário" : activeRole}</small></div></div></header>
     <main className="dash-main">

@@ -1873,3 +1873,35 @@
   .nf-cycle-switch button { flex: 1; justify-content: center; padding: 10px 8px; font-size: 12px; }
   .nf-section { padding: 68px 0; }
 }
+
+.nf-whatsapp-float {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #25d366, #14b8a6);
+  color: #050b12;
+  font-weight: 800;
+  font-size: 14px;
+  text-decoration: none;
+  box-shadow: 0 12px 32px rgba(20, 184, 166, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.22) inset;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.nf-whatsapp-float:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 16px 38px rgba(37, 211, 102, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.3) inset;
+}
+@media (max-width: 640px) {
+  .nf-whatsapp-float {
+    right: 14px;
+    bottom: 14px;
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+}

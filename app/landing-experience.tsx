@@ -1177,12 +1177,30 @@ export function LandingExperience() {
             <a href="#planos">Oferta</a>
             <Link href="/termos">Termos</Link>
             <Link href="/privacidade">Privacidade</Link>
+            <a
+              href="https://wa.me/5543974006049?text=Ol%C3%A1!%20Vi%20o%20NexoFab%20no%20site%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida."
+              target="_blank"
+              rel="noreferrer"
+            >
+              Suporte WhatsApp
+            </a>
             <Link href="/login">Entrar</Link>
             <Link href="/cadastro">Criar conta</Link>
           </div>
           <span>© {new Date().getFullYear()} NexoFab · Gestão simples para comunicação visual e fabricação</span>
         </div>
       </footer>
+
+      <a
+        href="https://wa.me/5543974006049?text=Ol%C3%A1!%20Vi%20o%20NexoFab%20no%20site%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida."
+        target="_blank"
+        rel="noreferrer"
+        className="nf-whatsapp-float"
+        aria-label="Falar com o suporte NexoFab no WhatsApp"
+      >
+        <MessageCircle className="size-5" />
+        <span>Suporte WhatsApp</span>
+      </a>
     </div>
   );
 }
