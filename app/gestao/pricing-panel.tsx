@@ -330,9 +330,9 @@ export function CalculationResult({ calculation }: { calculation: Calculation })
   </aside>;
 }
 
-export function PricingPanel({ createProductRequest = 0 }: { createProductRequest?: number }) {
+export function PricingPanel({ createProductRequest = 0, initialTab }: { createProductRequest?: number; initialTab?: "simulador" | "produtos" | "insumos" | "maquinas" | "centros" | "fixos" | "regras" }) {
   const [catalog, setCatalog] = useState<PricingCatalog>({ products: [], materials: [], machines: [], fixedCosts: [], fixedCostsMonthly: 0, costCenters: [], suppliers: [], settings: null, configured: false });
-  const [tab, setTab] = useState<"simulador" | "produtos" | "insumos" | "maquinas" | "centros" | "fixos" | "regras">(createProductRequest > 0 ? "produtos" : "simulador");
+  const [tab, setTab] = useState<"simulador" | "produtos" | "insumos" | "maquinas" | "centros" | "fixos" | "regras">(initialTab ?? (createProductRequest > 0 ? "produtos" : "simulador"));
   const [productForm, setProductForm] = useState<Product | "new" | null>(createProductRequest > 0 ? "new" : null); const [materialForm, setMaterialForm] = useState<Material | "new" | null>(null); const [materialCopy, setMaterialCopy] = useState<Material | null>(null); const [machineForm, setMachineForm] = useState<Machine | "new" | null>(null);
   const [fixedCostForm, setFixedCostForm] = useState<FixedCost | "new" | null>(null);
   const [costCenterForm, setCostCenterForm] = useState<CostCenter | "new" | null>(null);

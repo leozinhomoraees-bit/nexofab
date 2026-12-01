@@ -113,6 +113,7 @@ export function ManagementDashboard({ userName, initialSection = "visao-geral", 
   const [quoteOpenRequest, setQuoteOpenRequest] = useState<{ id: string; request: number } | null>(null);
   const [quotePrefill, setQuotePrefill] = useState<CutPlanQuotePrefill | null>(null);
   const [pricingComposer, setPricingComposer] = useState(0);
+  const [pricingTabRequest, setPricingTabRequest] = useState<{ tab?: "simulador" | "produtos" | "insumos"; seq: number }>({ seq: 0 });
   const [financeSection, setFinanceSection] = useState<"payables" | "receivables" | "commissions" | "suppliers" | "break-even">(
     ["owner", "admin", "financeiro"].includes(activeRole) ? "payables" : "commissions",
   );
@@ -237,7 +238,7 @@ export function ManagementDashboard({ userName, initialSection = "visao-geral", 
         prefill={quotePrefill ?? undefined}
         onManageCalculationTypes={() => { selectSection("precificacao"); setPricingComposer((value) => value + 1); }}
       />}
-      {section === "precificacao" && <PricingPanel key={pricingComposer} createProductRequest={pricingComposer}/>}
+      {section === "precificacao" && <PricingPanel key={`${pricingComposer}-${pricingTabRequest.seq}`} createProductRequest={pricingComposer} initialTab={pricingTabRequest.tab}/>}
       {section === "licitacoes" && isSectionAllowed("licitacoes", activeRole) && <TenderItemsPanel search={search}/>}
       {section === "producao" && <ProductionPanel search={search} initialOrderId={initialOrderId}/>}
       {section === "planos-corte" && <CutPlanPanel onBuildQuote={(prefill) => {
@@ -246,7 +247,7 @@ export function ManagementDashboard({ userName, initialSection = "visao-geral", 
         selectSection("orcamentos");
         setQuoteComposer((value) => value + 1);
       }}/>}
-      {section === "estoque" && <InventoryPanel search={search}/>}
+      {section === "estoque" && <InventoryPanel search={search} onManageMaterials={() => { setPricingComposer(0); setPricingTabRequest((prev) => ({ tab: "insumos", seq: prev.seq + 1 })); selectSection("precificacao"); }}/>}
       {section === "clientes" && <CustomersPanel search={search}/>}
       {section === "financeiro" && isSectionAllowed("financeiro", activeRole) && <FinancePanel key={financeSection} search={search} requestedSection={financeSection} activeRole={activeRole}/>}
       {section === "relatorios" && isSectionAllowed("relatorios", activeRole) && <ReportsPanel/>}

@@ -997,7 +997,7 @@ function ProductionOrderDialog({ order, staff, advancedControl, scheduleColumnsR
 
 type InventoryItem = { id: string; sku?: string | null; name: string; category?: string | null; unit: string; current_quantity: number; minimum_quantity: number; average_cost: number };
 
-export function InventoryPanel({ search }: { search: string }) {
+export function InventoryPanel({ search, onManageMaterials }: { search: string; onManageMaterials?: () => void }) {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
@@ -1005,7 +1005,7 @@ export function InventoryPanel({ search }: { search: string }) {
   useEffect(() => { load().catch((error: Error) => setMessage(error.message)); }, [load]);
   const filtered = items.filter((item) => `${item.sku} ${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase()));
   async function adjust(item: InventoryItem, quantity: string) { try { await api("/api/gestao/estoque", { method: "PATCH", body: JSON.stringify({ id: item.id, quantity }) }); await load(); setMessage("OK:Saldo ajustado."); } catch (error) { setMessage((error as Error).message); } }
-  return <><SectionHeading eyebrow="MATERIAIS" title="Estoque" description="Visão operacional dos mesmos insumos cadastrados em Precificação → Insumos e estoque."/><Feedback message={message}/>{!loading && !filtered.length ? <EmptyState icon={Boxes} title="Estoque zerado" text="Cadastre os insumos na central de precificação para formar custo e estoque no mesmo lugar."/> : <div className="module-table"><Table><TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Categoria</TableHead><TableHead>Saldo</TableHead><TableHead>Mínimo</TableHead><TableHead>Custo médio</TableHead><TableHead>Ajustar saldo</TableHead></TableRow></TableHeader><TableBody>{filtered.map((item) => <InventoryRow key={`${item.id}-${item.current_quantity}`} item={item} onAdjust={adjust}/>)}</TableBody></Table></div>}</>;
+  return <><SectionHeading eyebrow="MATERIAIS" title="Estoque" description="Visão operacional dos mesmos insumos cadastrados em Precificação → Materiais e custos." action={onManageMaterials ? <Button onClick={onManageMaterials}><Plus/>Cadastrar / gerenciar insumos</Button> : undefined}/><Feedback message={message}/>{!loading && !filtered.length ? <EmptyState icon={Boxes} title="Estoque zerado" text="Cadastre os insumos em Precificação → Materiais e custos para formar custo e estoque no mesmo lugar."/> : <div className="module-table"><Table><TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Categoria</TableHead><TableHead>Saldo</TableHead><TableHead>Mínimo</TableHead><TableHead>Custo médio</TableHead><TableHead>Ajustar saldo</TableHead></TableRow></TableHeader><TableBody>{filtered.map((item) => <InventoryRow key={`${item.id}-${item.current_quantity}`} item={item} onAdjust={adjust}/>)}</TableBody></Table></div>}</>;
 }
 
 function InventoryRow({ item, onAdjust }: { item: InventoryItem; onAdjust: (item: InventoryItem, quantity: string) => void }) {
