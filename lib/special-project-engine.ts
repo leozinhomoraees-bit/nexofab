@@ -1,4 +1,4 @@
-export type SpecialProjectKind = "banner" | "faixa" | "lona_backdrop" | "adesivo_impresso" | "adesivo_impresso_recorte" | "adesivo_cor" | "gravacao_laser" | "estrutura_lona" | "placa_adesivada" | "placa_aplique" | "placa_acm_letra_caixa" | "caixa_expositor" | "envelopamento" | "impressao_rapida" | "letra_caixa" | "medalha" | "neon_led" | "impressao_3d" | "totem" | "luminoso_backlight" | "trofeu" | "cavalete" | "wind_banner" | "vitrine_vidro";
+export type SpecialProjectKind = "banner" | "faixa" | "lona_backdrop" | "adesivo_impresso" | "adesivo_impresso_recorte" | "adesivo_cor" | "gravacao_laser" | "estrutura_lona" | "placa_simples" | "placa_adesivada" | "placa_aplique" | "placa_acm_letra_caixa" | "caixa_expositor" | "envelopamento" | "impressao_rapida" | "letra_caixa" | "medalha" | "neon_led" | "impressao_3d" | "totem" | "luminoso_backlight" | "trofeu" | "cavalete" | "wind_banner" | "vitrine_vidro";
 
 export type ProjectApplique = {
   id?: string;
@@ -426,6 +426,42 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
     if (input.paintIncluded && n(input.paintCost)) lines.push({ key: "paint", label: "Fundo, primer e pintura da estrutura", detail: "Custo direto informado neste orçamento", amount: n(input.paintCost) });
     materialCost = barCost + coatingCost;
     Object.assign(metrics, { bars, barLengthM: barLength, profileUsedM: round(usedM, 3), profileWasteM: round(chargedM - usedM, 3), verticalReinforcements: verticals, horizontalReinforcements: horizontals, estimatedWeldM: round(weldM, 2), painted: Boolean(input.paintIncluded), fixing: input.fixingType || "não informado" });
+  } else if (input.kind === "placa_simples") {
+    if (primary.format !== "chapa") throw new Error("A chapa da placa precisa estar cadastrada com formato Chapa.");
+    const extraWaste = n(input.wastePercent);
+    const boardWaste = n(primary.default_waste_percent) + extraWaste;
+    const boardLayout = sheetOrPanels(primary, w, h, q, 0);
+    const boardSheetArea = n(primary.width_mm) * n(primary.height_mm) / 1e6;
+    const boardNetArea = w * h * q / 1e6;
+    const boardAvailableArea = boardLayout.sheets * boardSheetArea;
+    const boardChargeableArea = Math.min(boardAvailableArea, boardNetArea * (1 + boardWaste / 100));
+    const boardReusableArea = Math.max(0, boardAvailableArea - boardChargeableArea);
+    const boardWasteArea = Math.max(0, boardChargeableArea - boardNetArea);
+    const boardEquivalentSheets = boardChargeableArea / Math.max(boardSheetArea, .000001);
+    const boardCost = boardEquivalentSheets * unitCost(primary);
+    materialCost = boardCost;
+    purchasedArea = boardChargeableArea;
+    wasteArea = boardWasteArea;
+    rotated = boardLayout.rotated;
+    materialUsage = `Chapa ${primary.name}: ${boardLayout.panelDescription || `${boardLayout.sheets} chapa(s)`} · área útil ${round(boardNetArea, 4)} m² + perda ${round(boardWaste, 1)}% (${round(boardEquivalentSheets, 3)} chapa eq.; retalho reaproveitável ${round(boardReusableArea, 4)} m²)`;
+    lines.push({ key: "plate-sheet", label: `Chapa — ${primary.name}`, detail: `${round(boardNetArea, 4)} m² úteis + ${round(boardWaste, 1)}% perda = ${round(boardChargeableArea, 4)} m² (${round(boardEquivalentSheets, 3)} chapa eq.)`, amount: boardCost });
+    stock.push({ materialId: primary.id, materialName: primary.name, quantity: round(boardEquivalentSheets, 6), unit: "un", source: "chapa-placa-simples" });
+    if (n(input.finishingCost)) lines.push({ key: "plate-finishing", label: "Acabamento / furação / polimento", detail: "Custo direto informado", amount: n(input.finishingCost) });
+    if (n(input.fixingCost)) lines.push({ key: "plate-fixing", label: `Fixação (${input.fixingType || "sistema escolhido"})`, detail: "Custo direto informado", amount: n(input.fixingCost) });
+    const fixingMaterial = input.fixingMaterialId ? materials.find((item) => item.id === input.fixingMaterialId) : null;
+    if (fixingMaterial) {
+      const perimeterM = 2 * (w + h) / 1000 * q;
+      const spacingM = Math.max(n(input.fixingSpacingMm || 300) / 1000, 0.05);
+      const autoQty = fixingMaterial.format === "unidade" ? Math.ceil(perimeterM / spacingM) : perimeterM;
+      const qty = n(input.fixingQuantity) > 0 ? n(input.fixingQuantity) : autoQty;
+      const fixRate = isLinearMaterial(fixingMaterial)
+        ? (fixingMaterial.format === "rolo" && n(fixingMaterial.length_m) > 0 ? n(fixingMaterial.package_cost) / n(fixingMaterial.length_m) : unitCost(fixingMaterial))
+        : unitCost(fixingMaterial);
+      const fixAmt = qty * fixRate;
+      lines.push({ key: "plate-fixing-mat", label: `Insumo de fixação — ${fixingMaterial.name}`, detail: `${round(qty, 3)} ${fixingMaterial.format === "unidade" ? "un" : "m"}`, amount: fixAmt });
+      stock.push({ materialId: fixingMaterial.id, materialName: fixingMaterial.name, quantity: round(qty, 6), unit: fixingMaterial.format === "unidade" ? "un" : "m", source: "fixacao" });
+    }
+    Object.assign(metrics, { sheetsToPrepare: boardLayout.sheets, equivalentSheetsCharged: round(boardEquivalentSheets, 3), reusableRemnantM2: round(boardReusableArea, 4), fixing: input.fixingType || "não informado" });
   } else if (input.kind === "placa_adesivada") {
     if (primary.format !== "chapa") throw new Error("A base da placa precisa estar cadastrada como chapa.");
     if (!secondary || !isLinearMaterial(secondary) || secondary.category !== "vinil" && !/adesivo|vinil/i.test(secondary.name)) throw new Error("Selecione o adesivo cadastrado como Vinil em formato Rolo ou Metro linear.");

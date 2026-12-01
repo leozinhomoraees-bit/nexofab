@@ -3,13 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Eye, EyeOff, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { guidedProjectOptions, guidedProjectPresets, type GuidedProjectOption } from "@/lib/guided-projects";
+import { guidedProjectCategories, guidedProjectOptions, guidedProjectPresets, type GuidedProjectOption } from "@/lib/guided-projects";
 
-const CATEGORIES: GuidedProjectOption["category"][] = [
-  "Impressão & Adesivos",
-  "Placas, Fachadas & Estruturas",
-  "Laser, CNC, Acrílico & 3D",
-];
+const CATEGORIES: GuidedProjectOption["category"][] = guidedProjectCategories;
 
 export function GuidedProjectsModal({
   disabledKinds,
