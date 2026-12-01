@@ -318,3 +318,27 @@ export async function POST(request: Request) {
     return Response.json({ error: "Não foi possível salvar agora. Tente novamente." }, { status: 503 });
   }
 }
+
+export async function DELETE(request: Request) {
+  const access = await getManagementAccess(["admin", "financeiro", "comercial"], { requireActiveSubscription: true });
+  if ("response" in access) return access.response;
+  const id = new URL(request.url).searchParams.get("id");
+  const parsed = z.string().uuid().safeParse(id);
+  if (!parsed.success) return Response.json({ error: "Orçamento inválido." }, { status: 400 });
+
+  const rpc = await access.supabase.rpc("delete_quote_and_reverse_finance", { p_quote_id: parsed.data });
+  if (!rpc.error) return Response.json({ result: rpc.data });
+
+  if (/delete_quote_and_reverse_finance|42883|PGRST202/i.test(`${rpc.error.code ?? ""} ${rpc.error.message ?? ""}`)) {
+    const { data: existing } = await access.supabase.from("quotes").select("id, status").eq("id", parsed.data).maybeSingle();
+    if (!existing) return Response.json({ error: "Orçamento não encontrado." }, { status: 404 });
+    if (existing.status === "convertido") {
+      return Response.json({ error: "Aplique a migração 202611300001_improvements_bundle.sql no Supabase para excluir pedidos fechados com estorno automático." }, { status: 500 });
+    }
+    const del = await access.supabase.from("quotes").delete().eq("id", parsed.data);
+    if (del.error) return Response.json({ error: del.error.message }, { status: 500 });
+    return Response.json({ result: { deleted: true, was_closed: false, reversed_amount: 0 } });
+  }
+
+  return Response.json({ error: rpc.error.message || "Não foi possível excluir o pedido." }, { status: 500 });
+}

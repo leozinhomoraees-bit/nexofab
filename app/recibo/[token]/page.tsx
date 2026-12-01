@@ -15,6 +15,16 @@ type Issuer = {
   address_state?: string | null;
 };
 
+type ReceiptItem = {
+  description: string;
+  material?: string | null;
+  width_mm?: number | null;
+  height_mm?: number | null;
+  quantity: number;
+  unit: string;
+  total?: number | null;
+};
+
 type Receipt = {
   receipt_id: string;
   issued_at: string;
@@ -27,6 +37,8 @@ type Receipt = {
   customer_name: string;
   company?: string | null;
   service: string;
+  details?: string | null;
+  items?: ReceiptItem[] | null;
   customer_document?: string | null;
   issuer?: Issuer | null;
 };
@@ -45,8 +57,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
   const issuer = receipt.issuer ?? {};
   const issuerName = issuer.trade_name || issuer.legal_name || "Empresa";
   const issuerLocation = [issuer.address_city, issuer.address_state].filter(Boolean).join(" — ");
-  const customer = receipt.company || receipt.customer_name;
+  const hasCompany = Boolean(receipt.company?.trim());
+  const hasPerson = Boolean(receipt.customer_name?.trim());
+  const sameName = hasCompany && hasPerson && receipt.company!.trim().toLocaleLowerCase("pt-BR") === receipt.customer_name.trim().toLocaleLowerCase("pt-BR");
+  const customer = hasCompany && hasPerson && !sameName ? `${receipt.company} (${receipt.customer_name})` : (receipt.company || receipt.customer_name);
+  const items = Array.isArray(receipt.items) ? receipt.items : [];
   const amount = currency.format(Number(receipt.amount));
 
-  return <main className="public-receipt-page"><section className="public-receipt"><header>{issuer.logo_url ? <Image src={issuer.logo_url} alt={issuerName} width={180} height={60} unoptimized/> : <b>{issuerName}</b>}<div><small>RECIBO DE PAGAMENTO</small><b>#{receipt.receipt_id.slice(0, 8).toUpperCase()}</b></div></header><div className="receipt-body"><div className="receipt-value"><small>VALOR RECEBIDO</small><strong>{amount}</strong><span>Recebido em {date(receipt.received_on)}</span></div><p>Recebemos de <b>{customer}</b>{receipt.customer_document ? `, documento ${receipt.customer_document},` : ""} o valor de <b>{amount}</b>, referente a <b>{kind[receipt.payment_type] ?? receipt.payment_type}</b> do orçamento <b>#{receipt.quote_number}</b>, relativo ao serviço:</p><h1>{receipt.service}</h1><dl><div><dt>Forma de pagamento</dt><dd>{method[receipt.payment_method] ?? receipt.payment_method}</dd></div><div><dt>Data do pagamento</dt><dd>{date(receipt.received_on)}</dd></div><div><dt>Recibo emitido em</dt><dd>{date(receipt.issued_at)}</dd></div></dl>{receipt.notes && <aside><small>OBSERVAÇÕES</small><p>{receipt.notes}</p></aside>}<div className="receipt-signature"><span></span><b>{issuerName}</b>{issuerLocation && <small>{issuerLocation}</small>}</div></div><footer><b>{issuerName}</b><span>{issuer.proposal_footer || "Recibo emitido digitalmente"}</span></footer></section><ReceiptActions customer={customer} amount={amount} quoteNumber={receipt.quote_number}/></main>;
+  return <main className="public-receipt-page"><section className="public-receipt"><header>{issuer.logo_url ? <Image src={issuer.logo_url} alt={issuerName} width={180} height={60} unoptimized/> : <b>{issuerName}</b>}<div><small>RECIBO DE PAGAMENTO</small><b>#{receipt.receipt_id.slice(0, 8).toUpperCase()}</b></div></header><div className="receipt-body"><div className="receipt-value"><small>VALOR RECEBIDO</small><strong>{amount}</strong><span>Recebido em {date(receipt.received_on)}</span></div><p>Recebemos de <b>{hasCompany ? receipt.company : receipt.customer_name}</b>{hasCompany && hasPerson && !sameName ? <> (pagador / responsável: <b>{receipt.customer_name}</b>)</> : ""}{receipt.customer_document ? `, documento ${receipt.customer_document},` : ""} o valor de <b>{amount}</b>, referente a <b>{kind[receipt.payment_type] ?? receipt.payment_type}</b> do orçamento <b>#{receipt.quote_number}</b>, relativo ao serviço:</p><h1>{receipt.service}</h1>{items.length > 0 && <div className="receipt-items"><small>DESCRITIVO DO SERVIÇO</small><ul>{items.map((item, idx) => <li key={idx}><div><b>{item.description}</b>{(item.material || (item.width_mm && item.height_mm)) && <span>{[item.material, item.width_mm && item.height_mm ? `${item.width_mm} × ${item.height_mm} mm` : ""].filter(Boolean).join(" · ")}</span>}</div><strong>{item.quantity} {item.unit}</strong></li>)}</ul></div>}{receipt.details && <aside><small>DETALHES DO PEDIDO</small><p>{receipt.details}</p></aside>}<dl>{hasCompany && <div><dt>Empresa / Razão social</dt><dd>{receipt.company}</dd></div>}{hasPerson && <div><dt>Responsável / Pagador</dt><dd>{receipt.customer_name}</dd></div>}<div><dt>Forma de pagamento</dt><dd>{method[receipt.payment_method] ?? receipt.payment_method}</dd></div><div><dt>Data do pagamento</dt><dd>{date(receipt.received_on)}</dd></div><div><dt>Recibo emitido em</dt><dd>{date(receipt.issued_at)}</dd></div></dl>{receipt.notes && <aside><small>OBSERVAÇÕES</small><p>{receipt.notes}</p></aside>}<div className="receipt-signature"><span></span><b>{issuerName}</b>{issuerLocation && <small>{issuerLocation}</small>}</div></div><footer><b>{issuerName}</b><span>{issuer.proposal_footer || "Recibo emitido digitalmente"}</span></footer></section><ReceiptActions customer={customer} amount={amount} quoteNumber={receipt.quote_number}/></main>;
 }

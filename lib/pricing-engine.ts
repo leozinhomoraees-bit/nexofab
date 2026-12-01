@@ -97,6 +97,8 @@ export type PricingCalculationInput = {
   desiredMarginPercent?: number;
   varnishIncluded?: boolean;
   varnishRateM2?: number;
+  artIncluded?: boolean;
+  artCost?: number;
   includeMaterialCost?: boolean;
 };
 
@@ -251,8 +253,11 @@ export function calculatePricing(material: PricingMaterial, machine: PricingMach
   const missingComponents: string[] = [];
   if (input.varnishIncluded && ["lona", "vinil"].includes(material.category)) {
     const varnishArea = usage.productionAreaM2;
-    const varnishRate = positive(input.varnishRateM2 || 10);
+    const varnishRate = positive(input.varnishRateM2 ?? 10);
     lines.push({ key: "protective-varnish", label: "Verniz protetor", detail: `${round(varnishArea, 4)} m² × R$ ${round(varnishRate, 2)}/m²`, amount: varnishArea * varnishRate });
+  }
+  if (input.artIncluded && positive(input.artCost) > 0) {
+    lines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Criação / fechamento de arte", amount: positive(input.artCost) });
   }
   let machineHours = 0;
   let machineCost = 0;

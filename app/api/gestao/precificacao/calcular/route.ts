@@ -25,6 +25,8 @@ const inputSchema = z.object({
   desiredMarginPercent: z.coerce.number().min(0).max(90).optional(),
   varnishIncluded: z.boolean().optional().default(false),
   varnishRateM2: z.coerce.number().min(0).max(10000).optional().default(10),
+  artIncluded: z.boolean().optional().default(false),
+  artCost: z.coerce.number().min(0).max(999999999).optional().default(0),
   includeMaterialCost: z.boolean().optional().default(true),
 });
 

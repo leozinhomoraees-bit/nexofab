@@ -30,6 +30,7 @@ export type SpecialProjectInput = {
   printSides?: number; setupSheets?: number; clickCost?: number; finishingCost?: number;
   letterCount?: number; perimeterMm?: number; illuminated?: boolean; plateLightingType?: "modules" | "linear"; ledModulesPerM2?: number; ledModuleWatts?: number; powerSupplyWatts?: number; powerSupplyUnitCost?: number;
   varnishIncluded?: boolean; varnishRateM2?: number;
+  artIncluded?: boolean; artCost?: number;
   medalShape?: "circular" | "retangular" | "personalizada"; medalSpacingMm?: number; customPerimeterMm?: number;
   ribbonType?: "sem_fita" | "colorida" | "personalizada"; ribbonLengthM?: number; ribbonPrintCostPerMeter?: number;
   medalPersonalization?: "sem_personalizacao" | "gravacao" | "adesivo" | "gravacao_adesivo";
@@ -1166,8 +1167,11 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
   }
 
   if (input.varnishIncluded && varnishArea > 0) {
-    const varnishRate = n(input.varnishRateM2 || 10);
+    const varnishRate = n(input.varnishRateM2 ?? 10);
     lines.push({ key: "protective-varnish", label: "Verniz protetor", detail: `${round(varnishArea, 4)} m² × R$ ${round(varnishRate, 2)}/m²`, amount: varnishArea * varnishRate });
+  }
+  if (input.artIncluded && n(input.artCost) > 0) {
+    lines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Criação / fechamento de arte", amount: n(input.artCost) });
   }
   machineLine(machine, settings, calculatedMachineMinutes, effectiveArea, lines, stock);
   if (["placa_adesivada", "placa_acm_letra_caixa", "adesivo_impresso_recorte"].includes(input.kind)) machineLine(secondaryMachine, settings, n(input.secondaryMachineMinutes), secondaryMachineArea, lines, stock, "secondary-machine");
