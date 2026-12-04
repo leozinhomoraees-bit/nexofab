@@ -5,6 +5,7 @@ import { AlertTriangle, Calculator, CheckCircle2, Layers3, Plus, RefreshCw, Tras
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { materialDisplayName, materialOptionLabel } from "@/lib/material-label";
+import { installationEquipmentLabels, type InstallationEquipmentType } from "@/lib/pricing-engine";
 import type { PricingCatalog } from "./pricing-panel";
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -34,6 +35,10 @@ type Props = {
   quantity: string;
   laborMinutes: string;
   installationCost: string;
+  installationEquipmentType?: InstallationEquipmentType;
+  installationEquipmentCost?: string;
+  installationTravelCost?: string;
+  installationMarginPercent?: string;
   artIncluded?: boolean;
   artCost?: string;
   desiredMarginPercent: string;
@@ -55,21 +60,27 @@ async function calculatePart(body: Record<string, unknown>) {
 
 const blankComponent = (label = "Material principal"): FlexibleComponent => ({ key: uid(), label, materialId: "", widthMm: "", heightMm: "", quantityPerProduct: "1" });
 
-export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinutes, installationCost, artIncluded = false, artCost = "0", desiredMarginPercent, invoiceIncluded, invoicePercent, commissionIncluded, commissionPercent, initial, showInitialResult = true, onCalculated }: Props) {
+export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinutes, installationCost, installationEquipmentType = "nenhum", installationEquipmentCost = "0", installationTravelCost = "0", installationMarginPercent = "0", artIncluded = false, artCost = "0", desiredMarginPercent, invoiceIncluded, invoicePercent, commissionIncluded, commissionPercent, initial, showInitialResult = true, onCalculated }: Props) {
   const [refreshed, setRefreshed] = useState<{ base: PricingCatalog; data: PricingCatalog } | null>(null);
   const liveCatalog = refreshed?.base === catalog ? refreshed.data : catalog;
   const [catalogRefreshing, setCatalogRefreshing] = useState(false);
+
   async function refreshCatalog(silent = false) {
-    setCatalogRefreshing(true); if (!silent) setMessage("");
+    setCatalogRefreshing(true);
+    if (!silent) setMessage("");
     try {
       const response = await fetch("/api/gestao/precificacao", { cache: "no-store" });
       const updated = await response.json();
       if (!response.ok) throw new Error(updated.error ?? "Não foi possível atualizar os insumos.");
       setRefreshed({ base: catalog, data: updated });
       if (!silent) setMessage(`Cadastro atualizado: ${updated.materials?.length ?? 0} insumo(s) disponível(is).`);
-    } catch (error) { if (!silent) setMessage((error as Error).message); }
-    finally { setCatalogRefreshing(false); }
+    } catch (error) {
+      if (!silent) setMessage((error as Error).message);
+    } finally {
+      setCatalogRefreshing(false);
+    }
   }
+
   const [components, setComponents] = useState<FlexibleComponent[]>(initial?.compositionComponents?.length ? initial.compositionComponents : [blankComponent()]);
   const [machineId, setMachineId] = useState(initial?.compositionMachineId ?? "");
   const [machineMinutes, setMachineMinutes] = useState(String(initial?.compositionMachineMinutes ?? ""));
@@ -112,9 +123,9 @@ export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinute
           consumptionQuantity: material.format === "chapa" || material.format === "rolo" ? 0 : consumption,
           machineMinutes: index === 0 ? totalMachineMinutes : 0,
           laborMinutes: index === 0 ? Number(laborMinutes || 0) : 0,
-          extraCost: index === 0 ? Number(installationCost || 0) : 0,
-          artIncluded: index === 0 ? artIncluded : false,
-          artCost: index === 0 ? Number(artCost || 0) : 0,
+          extraCost: 0,
+          artIncluded: false,
+          artCost: 0,
           invoiceIncluded: false,
           commissionIncluded: false,
           desiredMarginPercent: 0,
@@ -122,7 +133,27 @@ export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinute
           allowRotation: true,
         });
       }));
-      const totalCost = calculations.reduce((sum, calculation) => sum + calculation.totalCost, 0);
+      const productionCost = calculations.reduce((sum, calculation) => sum + calculation.totalCost, 0);
+      const artCharge = artIncluded ? Math.max(0, Number(artCost || 0)) : 0;
+      const installService = Math.max(0, Number(installationCost || 0));
+      const installEquip = Math.max(0, Number(installationEquipmentCost || 0));
+      const installTravel = Math.max(0, Number(installationTravelCost || 0));
+      const installBase = installService + installEquip + installTravel;
+      const installMarginPct = Math.min(90, Math.max(0, Number(installationMarginPercent || 0)));
+      const installMarginAmount = installBase * installMarginPct / 100;
+      const installSale = installBase + installMarginAmount;
+      const totalCost = productionCost + installBase;
+
+      const extraLines: CostLine[] = [];
+      if (artCharge > 0) extraLines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Somado direto no valor final (sem multiplicador de margem)", amount: round(artCharge, 2) });
+      if (installService > 0) extraLines.push({ key: "installation", label: "Instalação", detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: round(installService, 2) });
+      if (installEquip > 0) {
+        const equipType = installationEquipmentType && installationEquipmentType !== "nenhum" ? installationEquipmentType : "andaime";
+        extraLines.push({ key: "installation-equipment", label: `Locação / acesso · ${installationEquipmentLabels[equipType]}`, detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: round(installEquip, 2) });
+      }
+      if (installTravel > 0) extraLines.push({ key: "installation-travel", label: "Deslocamento / frete de instalação", detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: round(installTravel, 2) });
+      if (installMarginAmount > 0) extraLines.push({ key: "installation-margin", label: "Margem sobre instalação e locação", detail: `${round(installMarginPct, 1)}% sobre R$ ${round(installBase, 2)}`, amount: round(installMarginAmount, 2) });
+
       const tax = invoiceIncluded ? Number(invoicePercent || liveCatalog.settings?.tax_percent || 0) : 0;
       const commission = commissionIncluded ? Number(commissionPercent || liveCatalog.settings?.commission_percent || 0) : 0;
       const margin = Number(desiredMarginPercent || liveCatalog.settings?.target_margin_percent || 0);
@@ -130,9 +161,11 @@ export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinute
       if (tax + commission + maxMargin >= 95) throw new Error("Nota, comissão e margem somadas precisam ser menores que 95%.");
       const minimumOrder = Number(liveCatalog.settings?.minimum_order_value ?? 0);
       const increment = Math.max(Number(liveCatalog.settings?.rounding_increment ?? 0.01), 0.01);
-      const price = (appliedMargin: number) => totalCost / Math.max(1 - (tax + commission + appliedMargin) / 100, 0.05);
+      const productionPrice = (appliedMargin: number) => productionCost / Math.max(1 - (tax + commission + appliedMargin) / 100, 0.05);
       const rounded = (value: number) => Math.ceil(Math.max(value, minimumOrder) / increment) * increment;
-      const minimum = rounded(price(0)), average = rounded(price(margin)), maximum = rounded(price(maxMargin));
+      const minimum = rounded(productionPrice(0) + artCharge + installBase);
+      const average = rounded(productionPrice(margin) + artCharge + installSale);
+      const maximum = rounded(productionPrice(maxMargin) + artCharge + installSale);
       const profit = average * (1 - (tax + commission) / 100) - totalCost;
       const stockMap = new Map<string, StockUsage>();
       calculations.flatMap((calculation) => calculation.stockUsages).forEach((usage) => { const current = stockMap.get(usage.materialId); stockMap.set(usage.materialId, { ...usage, quantity: (current?.quantity ?? 0) + Number(usage.quantity) }); });
@@ -145,14 +178,14 @@ export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinute
         compositionMachineMinutes: Number(machineMinutes || 0),
         compositionMachineTimeMode: machineTimeMode,
         materialUsage: selectedNames.join(" + "),
-        totalCost: round(totalCost, 2), unitCost: round(totalCost / totalProducts), costBasedPrice: round(price(margin), 2), tablePrice: null,
-        priceReason: "Composição rápida: materiais escolhidos no orçamento + processos + margem",
+        totalCost: round(totalCost, 2), unitCost: round(totalCost / totalProducts), costBasedPrice: round(productionPrice(margin) + artCharge + installSale, 2), tablePrice: null,
+        priceReason: "Composição rápida: fabricação + margem + arte e instalação sem multiplicador",
         suggestedPrice: round(average, 2), suggestedUnitPrice: round(average / totalProducts), minimumSuggestedPrice: round(minimum, 2), averageSuggestedPrice: round(average, 2), maximumSuggestedPrice: round(maximum, 2),
         desiredMarginPercent: margin, taxPercent: tax, commissionPercent: commission, expectedGrossProfit: round(profit, 2), effectiveMarginPercent: average ? round(profit / average * 100, 2) : 0,
         netAreaM2: first.netAreaM2, productionAreaM2: first.productionAreaM2, finishingAreaM2: calculations.reduce((sum, item) => sum + item.finishingAreaM2, 0), purchasedAreaM2: calculations.reduce((sum, item) => sum + item.purchasedAreaM2, 0), wasteAreaM2: calculations.reduce((sum, item) => sum + item.wasteAreaM2, 0),
         wastePercent: calculations.reduce((sum, item) => sum + item.purchasedAreaM2, 0) ? round(calculations.reduce((sum, item) => sum + item.wasteAreaM2, 0) / calculations.reduce((sum, item) => sum + item.purchasedAreaM2, 0) * 100, 2) : 0,
         wasteCost: round(calculations.reduce((sum, item) => sum + item.wasteCost, 0), 2), finishingCost: round(calculations.reduce((sum, item) => sum + item.finishingCost, 0), 2), materialCostPerLinearMeter: 0, materialCostPerM2: 0,
-        costLines: calculations.flatMap((calculation, calculationIndex) => calculation.costLines.map((line) => ({ ...line, key: `composition-${calculationIndex}-${line.key}` }))),
+        costLines: [...calculations.flatMap((calculation, calculationIndex) => calculation.costLines.map((line) => ({ ...line, key: `composition-${calculationIndex}-${line.key}` }))), ...extraLines],
         stockUsages: [...stockMap.values()].map((usage) => ({ ...usage, quantity: round(usage.quantity, 6) })),
         missingComponents: [...new Set(calculations.flatMap((calculation) => calculation.missingComponents))],
       };

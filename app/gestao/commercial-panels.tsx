@@ -10,6 +10,7 @@ import type { TenderItem } from "./tender-items-panel";
 import { SpecialProjectConfigurator } from "./special-project-configurator";
 import { FlexibleCompositionConfigurator, type FlexibleCalculation } from "./flexible-composition-configurator";
 import type { SpecialProjectInput, SpecialProjectKind } from "@/lib/special-project-engine";
+import type { InstallationEquipmentType } from "@/lib/pricing-engine";
 import { guidedProjectCategories, guidedProjectOptions } from "@/lib/guided-projects";
 import { estimateLabor, type LaborEstimate } from "@/lib/labor-estimator";
 import { compactQuoteSummary } from "@/lib/quote-summary";
@@ -174,11 +175,11 @@ export function CustomersPanel({ search }: { search: string }) {
 type QuoteItem = { id?: string; description: string; service_type?: string | null; material?: string | null; width_mm?: number | null; height_mm?: number | null; depth_mm?: number | null; quantity: number; unit: string; unit_cost: number; unit_price: number; total?: number; production_notes?: string | null; pricing_source?: string; pricing_product_id?: string | null; suggested_unit_price?: number | null; waste_percent?: number | null; pricing_snapshot?: Record<string, unknown> | null; option_group?: string | null; selected_by_customer?: boolean | null };
 type Quote = { id: string; number: number; customerId?: string | null; customerName: string; company?: string | null; phone: string; email?: string | null; service: string; dimensions?: string | null; material: string; details?: string | null; quantity: number; status: string; source: string; createdAt: string; updatedAt: string; estimatedValue: number | null; subtotal: number; discount: number; validUntil?: string | null; paymentTerms?: string | null; deliveryDays?: number | null; installationIncluded: boolean; freight: number; internalNotes?: string | null; openBalance: number; overdueBalance: number; nextPaymentDue?: string | null; viewCount?: number; firstViewedAt?: string | null; lastViewedAt?: string | null; approvalVersions: Array<{ id: string; version: number; approval_source: string; approved_at: string }>; items: QuoteItem[] };
 type SmartCalculation = { netAreaM2: number; productionAreaM2: number; finishingAreaM2: number; purchasedAreaM2: number; wasteAreaM2: number; wastePercent: number; wasteCost: number; finishingCost: number; materialCostPerLinearMeter: number; materialCostPerM2: number; productionWidthMm: number; productionHeightMm: number; rotated: boolean; materialUsage: string; totalCost: number; unitCost: number; costBasedPrice: number; tablePrice: number | null; priceReason: string; suggestedPrice: number; suggestedUnitPrice: number; minimumSuggestedPrice: number; averageSuggestedPrice: number; maximumSuggestedPrice: number; desiredMarginPercent: number; taxPercent: number; commissionPercent: number; materialSuppliedByCustomer?: boolean; serviceOnlyMachine?: boolean; machineId?: string; machineName?: string; machineMinutes?: number; machineMinutesEntered?: number; machineTimeUnit?: "min" | "h"; machineTimeMode?: "per_unit" | "total_job"; flexibleComposition?: boolean; specialProjectKind?: SpecialProjectKind; projectInput?: Partial<SpecialProjectInput>; projectMetrics?: Record<string, string | number | boolean>; compositionComponents?: FlexibleCalculation["compositionComponents"]; compositionMachineId?: string; compositionMachineMinutes?: number; compositionMachineTimeMode?: "per_unit" | "total_job"; missingComponents: string[]; expectedGrossProfit: number; effectiveMarginPercent: number; costLines: Array<{ key: string; label: string; detail: string; amount: number }>; stockUsages: Array<{ materialId: string; materialName: string; quantity: number; unit: string; source: string }> };
-type ItemDraft = { description: string; serviceType: string; material: string; widthMm: string; heightMm: string; depthMm: string; quantity: string; unit: string; unitCost: string; unitPrice: string; productionNotes: string; pricingSource: "manual" | "calculado"; configurator: "produto" | "maquina_servico" | "composicao_livre" | SpecialProjectKind; productId: string; productSearch: string; materialId: string; machineId: string; machineMinutes: string; machineTimeUnit: "min" | "h"; machineTimeMode: "per_unit" | "total_job"; materialConsumption: string; laborMinutes: string; orientation: "auto" | "normal" | "rotated"; finishingMode: "none" | "banner" | "faixa"; finishingAllowanceMm: string; varnishIncluded: boolean; varnishRateM2: string; artIncluded: boolean; artCost: string; customerSuppliesMaterial: boolean; installationIncluded: boolean; installationCost: string; invoiceIncluded: boolean; invoicePercent: string; commissionIncluded: boolean; commissionPercent: string; desiredMarginPercent: string; suggestedUnitPrice: number | null; wastePercent: number | null; pricingSnapshot: SmartCalculation | null; configurationSnapshot: SmartCalculation | null; optionGroup: string };
+type ItemDraft = { description: string; serviceType: string; material: string; widthMm: string; heightMm: string; depthMm: string; quantity: string; unit: string; unitCost: string; unitPrice: string; productionNotes: string; pricingSource: "manual" | "calculado"; configurator: "produto" | "maquina_servico" | "composicao_livre" | SpecialProjectKind; productId: string; productSearch: string; materialId: string; machineId: string; machineMinutes: string; machineTimeUnit: "min" | "h"; machineTimeMode: "per_unit" | "total_job"; materialConsumption: string; laborMinutes: string; orientation: "auto" | "normal" | "rotated"; finishingMode: "none" | "banner" | "faixa"; finishingAllowanceMm: string; varnishIncluded: boolean; varnishRateM2: string; artIncluded: boolean; artCost: string; customerSuppliesMaterial: boolean; installationIncluded: boolean; installationCost: string; installationEquipmentType: InstallationEquipmentType; installationEquipmentCost: string; installationTravelCost: string; installationMarginPercent: string; invoiceIncluded: boolean; invoicePercent: string; commissionIncluded: boolean; commissionPercent: string; desiredMarginPercent: string; suggestedUnitPrice: number | null; wastePercent: number | null; pricingSnapshot: SmartCalculation | null; configurationSnapshot: SmartCalculation | null; optionGroup: string };
 type CompositionTemplate = { id: string; name: string; description?: string | null; category: string; item_payload: Partial<ItemDraft>; updated_at: string };
 type ItemAudit = { score: number; level: "ok" | "warning" | "danger"; messages: Array<{ level: "info" | "warning" | "danger"; text: string }>; historicalMedian: number | null; historicalDifference: number | null };
 
-const emptyItem = (): ItemDraft => ({ description: "", serviceType: "impressao", material: "", widthMm: "", heightMm: "", depthMm: "", quantity: "1", unit: "un", unitCost: "0", unitPrice: "0", productionNotes: "", pricingSource: "calculado", configurator: "produto", productId: "", productSearch: "", materialId: "", machineId: "", machineMinutes: "", machineTimeUnit: "min", machineTimeMode: "per_unit", materialConsumption: "", laborMinutes: "0", orientation: "auto", finishingMode: "none", finishingAllowanceMm: "50", varnishIncluded: false, varnishRateM2: "10", artIncluded: false, artCost: "0", customerSuppliesMaterial: false, installationIncluded: false, installationCost: "0", invoiceIncluded: false, invoicePercent: "0", commissionIncluded: false, commissionPercent: "0", desiredMarginPercent: "30", suggestedUnitPrice: null, wastePercent: null, pricingSnapshot: null, configurationSnapshot: null, optionGroup: "" });
+const emptyItem = (): ItemDraft => ({ description: "", serviceType: "impressao", material: "", widthMm: "", heightMm: "", depthMm: "", quantity: "1", unit: "un", unitCost: "0", unitPrice: "0", productionNotes: "", pricingSource: "calculado", configurator: "produto", productId: "", productSearch: "", materialId: "", machineId: "", machineMinutes: "", machineTimeUnit: "min", machineTimeMode: "per_unit", materialConsumption: "", laborMinutes: "0", orientation: "auto", finishingMode: "none", finishingAllowanceMm: "50", varnishIncluded: false, varnishRateM2: "10", artIncluded: false, artCost: "0", customerSuppliesMaterial: false, installationIncluded: false, installationCost: "0", installationEquipmentType: "nenhum", installationEquipmentCost: "0", installationTravelCost: "0", installationMarginPercent: "0", invoiceIncluded: false, invoicePercent: "0", commissionIncluded: false, commissionPercent: "0", desiredMarginPercent: "30", suggestedUnitPrice: null, wastePercent: null, pricingSnapshot: null, configurationSnapshot: null, optionGroup: "" });
 
 function historicalUnitPrices(item: ItemDraft, quotes: Quote[], currentQuoteId?: string) {
   const words = normalizeSearch(`${item.description} ${item.material}`).split(" ").filter((word) => word.length >= 4);
@@ -441,6 +442,9 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
     const snapshot = item.pricing_snapshot as SmartCalculation | null;
     const serviceOnlyMachine = Boolean(snapshot?.serviceOnlyMachine);
     const flexibleComposition = Boolean(snapshot?.flexibleComposition);
+    const artLine = snapshot?.costLines?.find((line) => line.key === "art-development" || line.key.endsWith("-art-development"));
+    const varnishLine = snapshot?.costLines?.find((line) => line.key === "protective-varnish");
+    const restoredVarnishRate = varnishLine?.detail?.match(/R\$\s*([\d.,]+)/)?.[1]?.replace(",", ".");
     return {
       ...emptyItem(),
       description: item.description,
@@ -459,11 +463,19 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
       laborMinutes: String(snapshot?.projectInput?.laborMinutes ?? 0),
       machineTimeUnit: snapshot?.machineTimeUnit ?? "min",
       machineTimeMode: snapshot?.machineTimeMode ?? "per_unit",
+      varnishIncluded: Boolean(snapshot?.projectInput?.varnishIncluded ?? varnishLine),
+      varnishRateM2: String(snapshot?.projectInput?.varnishRateM2 ?? restoredVarnishRate ?? 10),
+      artIncluded: Boolean(snapshot?.projectInput?.artIncluded ?? artLine),
+      artCost: String(snapshot?.projectInput?.artCost ?? artLine?.amount ?? 0),
       suggestedUnitPrice: item.suggested_unit_price ?? null, wastePercent: item.waste_percent ?? null,
       pricingSnapshot: item.pricing_source === "calculado" ? snapshot : null,
       customerSuppliesMaterial: Boolean(snapshot?.materialSuppliedByCustomer),
-      installationIncluded: Number(snapshot?.projectInput?.installationCost ?? 0) > 0,
-      installationCost: String(snapshot?.projectInput?.installationCost ?? 0),
+      installationIncluded: Number(snapshot?.projectInput?.installationCost ?? 0) > 0 || Number(snapshot?.projectInput?.installationEquipmentCost ?? 0) > 0 || Number(snapshot?.projectInput?.installationTravelCost ?? 0) > 0 || Boolean(snapshot?.costLines?.some((line) => ["installation", "installation-equipment", "installation-travel"].includes(line.key))),
+      installationCost: String(snapshot?.projectInput?.installationCost ?? snapshot?.costLines?.find((line) => line.key === "installation")?.amount ?? 0),
+      installationEquipmentType: (snapshot?.projectInput?.installationEquipmentType ?? "nenhum") as InstallationEquipmentType,
+      installationEquipmentCost: String(snapshot?.projectInput?.installationEquipmentCost ?? snapshot?.costLines?.find((line) => line.key === "installation-equipment")?.amount ?? 0),
+      installationTravelCost: String(snapshot?.projectInput?.installationTravelCost ?? snapshot?.costLines?.find((line) => line.key === "installation-travel")?.amount ?? 0),
+      installationMarginPercent: String(snapshot?.projectInput?.installationMarginPercent ?? 0),
       desiredMarginPercent: String(snapshot?.desiredMarginPercent ?? catalog.settings?.target_margin_percent ?? 30),
       invoiceIncluded: Number(snapshot?.taxPercent ?? 0) > 0,
       invoicePercent: String(snapshot?.taxPercent ?? catalog.settings?.tax_percent ?? 0),
@@ -699,7 +711,13 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
           model: "consumo", productId: "", materialId: "", machineId: item.machineId,
           widthMm: item.widthMm || 0, heightMm: item.heightMm || 0, quantity: item.quantity,
           consumptionQuantity: 0, machineMinutes, laborMinutes: appliedLaborMinutes,
-          extraCost: item.installationIncluded ? item.installationCost : 0,
+          extraCost: 0,
+          installationCost: item.installationIncluded ? Number(item.installationCost || 0) : 0,
+          installationEquipmentType: item.installationIncluded ? item.installationEquipmentType : "nenhum",
+          installationEquipmentCost: item.installationIncluded && item.installationEquipmentType !== "nenhum" ? Number(item.installationEquipmentCost || 0) : 0,
+          installationTravelCost: item.installationIncluded ? Number(item.installationTravelCost || 0) : 0,
+          installationMarginPercent: item.installationIncluded ? Number(item.installationMarginPercent || 0) : 0,
+          artIncluded: item.artIncluded, artCost: item.artIncluded ? Number(item.artCost || 0) : 0,
           invoiceIncluded: item.invoiceIncluded, invoicePercent: item.invoicePercent,
           commissionIncluded: item.commissionIncluded, commissionPercent: item.commissionPercent,
           desiredMarginPercent: item.desiredMarginPercent, includeMaterialCost: false,
@@ -715,18 +733,31 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
           machineTimeUnit: item.machineTimeUnit,
           machineTimeMode: item.machineTimeMode,
         };
-        setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? {
-          ...entry,
-          material: "Material fornecido pelo cliente",
-          unitCost: String(calculation.unitCost),
-          unitPrice: String(calculation.suggestedUnitPrice),
-          suggestedUnitPrice: calculation.suggestedUnitPrice,
-          wastePercent: 0,
-          pricingSource: "calculado",
-          laborMinutes: String(appliedLaborMinutes),
-          pricingSnapshot: calculation,
-          configurationSnapshot: null,
-        } : entry));
+        setItems((current) => current.map((entry, itemIndex) => {
+          if (itemIndex !== index) return entry;
+          let nextDesc = entry.description;
+          if (entry.artIncluded && Number(entry.artCost || 0) > 0 && !/desenvolvimento de arte/i.test(nextDesc)) {
+            nextDesc = nextDesc ? `${nextDesc} · com desenvolvimento de arte` : "Com desenvolvimento de arte";
+          }
+          if (entry.installationIncluded && (Number(entry.installationCost || 0) > 0 || Number(entry.installationEquipmentCost || 0) > 0 || Number(entry.installationTravelCost || 0) > 0) && !/instala[cç][aã]o/i.test(nextDesc)) {
+            const equipNames: Record<string, string> = { escada: "escada", andaime: "andaime", plataforma: "plataforma elevatória", munck: "caminhão Munck" };
+            const equipSuffix = entry.installationEquipmentType !== "nenhum" && equipNames[entry.installationEquipmentType] ? ` (${equipNames[entry.installationEquipmentType]})` : "";
+            nextDesc = nextDesc ? `${nextDesc} · com instalação${equipSuffix}` : `Com instalação${equipSuffix}`;
+          }
+          return {
+            ...entry,
+            description: nextDesc,
+            material: "Material fornecido pelo cliente",
+            unitCost: String(calculation.unitCost),
+            unitPrice: String(calculation.suggestedUnitPrice),
+            suggestedUnitPrice: calculation.suggestedUnitPrice,
+            wastePercent: 0,
+            pricingSource: "calculado",
+            laborMinutes: String(appliedLaborMinutes),
+            pricingSnapshot: calculation,
+            configurationSnapshot: null,
+          };
+        }));
         onDirtyChange(true);
       } catch (error) { setMessage((error as Error).message); } finally { setCalculating(null); }
       return;
@@ -751,7 +782,13 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
         consumptionQuantity: process === "impressora_3d" ? Number(item.materialConsumption) / 1000 : item.quantity,
         machineMinutes: item.machineMinutes, laborMinutes: appliedLaborMinutes,
         orientation: item.orientation, finishingMode: material.category === "lona" || /lona/i.test(material.name) ? item.finishingMode : "none", finishingAllowanceMm: (material.category === "lona" || /lona/i.test(material.name)) && item.finishingMode !== "none" ? item.finishingAllowanceMm : 0,
-        extraCost: item.installationIncluded ? item.installationCost : 0, invoiceIncluded: item.invoiceIncluded,
+        extraCost: 0,
+        installationCost: item.installationIncluded ? Number(item.installationCost || 0) : 0,
+        installationEquipmentType: item.installationIncluded ? item.installationEquipmentType : "nenhum",
+        installationEquipmentCost: item.installationIncluded && item.installationEquipmentType !== "nenhum" ? Number(item.installationEquipmentCost || 0) : 0,
+        installationTravelCost: item.installationIncluded ? Number(item.installationTravelCost || 0) : 0,
+        installationMarginPercent: item.installationIncluded ? Number(item.installationMarginPercent || 0) : 0,
+        invoiceIncluded: item.invoiceIncluded,
         invoicePercent: item.invoicePercent, commissionIncluded: item.commissionIncluded,
         commissionPercent: item.commissionPercent, desiredMarginPercent: item.desiredMarginPercent, allowRotation: true,
         varnishIncluded: item.varnishIncluded, varnishRateM2: Number(item.varnishRateM2 || 10),
@@ -763,6 +800,11 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
         let nextDesc = entry.description;
         if (entry.varnishIncluded && !/verniz/i.test(nextDesc)) nextDesc = nextDesc ? `${nextDesc} · com verniz protetor` : "Com verniz protetor";
         if (entry.artIncluded && Number(entry.artCost || 0) > 0 && !/desenvolvimento de arte/i.test(nextDesc)) nextDesc = nextDesc ? `${nextDesc} · com desenvolvimento de arte` : "Com desenvolvimento de arte";
+        if (entry.installationIncluded && (Number(entry.installationCost || 0) > 0 || Number(entry.installationEquipmentCost || 0) > 0 || Number(entry.installationTravelCost || 0) > 0) && !/instala[cç][aã]o/i.test(nextDesc)) {
+          const equipNames: Record<string, string> = { escada: "escada", andaime: "andaime", plataforma: "plataforma elevatória", munck: "caminhão Munck" };
+          const equipSuffix = entry.installationEquipmentType !== "nenhum" && equipNames[entry.installationEquipmentType] ? ` (${equipNames[entry.installationEquipmentType]})` : "";
+          nextDesc = nextDesc ? `${nextDesc} · com instalação${equipSuffix}` : `Com instalação${equipSuffix}`;
+        }
         return {
           ...entry, description: nextDesc, material: materialDisplayName(material), unitCost: String(result.calculation.unitCost), unitPrice: String(result.calculation.suggestedUnitPrice),
           suggestedUnitPrice: result.calculation.suggestedUnitPrice, wastePercent: result.calculation.wastePercent,
@@ -902,8 +944,17 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
         {item.invoiceIncluded && <label>Nota fiscal (%)<Input type="number" min="0" max="90" step="0.01" value={item.invoicePercent} onChange={(event) => updateItem(index, "invoicePercent", event.target.value)}/></label>}
         <label className="checkbox-label"><input type="checkbox" checked={item.commissionIncluded} onChange={(event) => setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, commissionIncluded: event.target.checked, pricingSnapshot: entry.pricingSource === "calculado" ? null : entry.pricingSnapshot } : entry))}/> Incluir comissão</label>
         {item.commissionIncluded && <label>Comissão (%)<Input type="number" min="0" max="90" step="0.01" value={item.commissionPercent} onChange={(event) => updateItem(index, "commissionPercent", event.target.value)}/></label>}
-        {item.pricingSource === "calculado" && <><label className="checkbox-label"><input type="checkbox" checked={item.installationIncluded} onChange={(event) => setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, installationIncluded: event.target.checked, pricingSnapshot: null } : entry))}/> Instalação terceirizada</label>{item.installationIncluded && <label>Custo da instalação<Input type="number" min="0" step="0.01" value={item.installationCost} onChange={(event) => updateItem(index, "installationCost", event.target.value)}/></label>}</>}
-        {item.pricingSource === "calculado" && ["produto", "maquina_servico", "composicao_livre"].includes(item.configurator) && <><label className="checkbox-label"><input type="checkbox" checked={item.artIncluded} onChange={(event) => setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, artIncluded: event.target.checked, pricingSnapshot: null } : entry))}/> Cobrar desenvolvimento de arte</label>{item.artIncluded && <label>Valor do desenvolvimento de arte (R$)<Input type="number" min="0" step="0.01" value={item.artCost} onChange={(event) => updateItem(index, "artCost", event.target.value)}/></label>}</>}
+        {item.pricingSource === "calculado" && <>
+          <label className="span-2 checkbox-label"><input type="checkbox" checked={item.installationIncluded} onChange={(event) => setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, installationIncluded: event.target.checked, pricingSnapshot: null } : entry))}/> Incluir instalação / trabalho em altura (andaime, plataforma, Munck)</label>
+          {item.installationIncluded && <>
+            <label>Valor da instalação (R$)<Input type="number" min="0" step="0.01" value={item.installationCost} onChange={(event) => updateItem(index, "installationCost", event.target.value)}/><small>Mão de obra própria ou equipe terceirizada.</small></label>
+            <label>Equipamento / acesso em altura<select value={item.installationEquipmentType} onChange={(event) => setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, installationEquipmentType: event.target.value as InstallationEquipmentType, installationEquipmentCost: event.target.value === "nenhum" ? "0" : entry.installationEquipmentCost, pricingSnapshot: null } : entry))}><option value="nenhum">Térreo / sem equipamento extra</option><option value="escada">Escada / acesso em altura</option><option value="andaime">Andaime</option><option value="plataforma">Plataforma elevatória (PTA)</option><option value="munck">Caminhão Munck / guindaste</option></select></label>
+            {item.installationEquipmentType !== "nenhum" && <label>{item.installationEquipmentType === "andaime" ? "Locação de andaime (R$)" : item.installationEquipmentType === "plataforma" ? "Locação de plataforma elevatória (R$)" : item.installationEquipmentType === "munck" ? "Locação de Munck / guindaste (R$)" : "Custo de escada / acesso (R$)"}<Input type="number" min="0" step="0.01" value={item.installationEquipmentCost} onChange={(event) => updateItem(index, "installationEquipmentCost", event.target.value)}/></label>}
+            <label>Deslocamento / frete de instalação (R$)<Input type="number" min="0" step="0.01" value={item.installationTravelCost} onChange={(event) => updateItem(index, "installationTravelCost", event.target.value)}/></label>
+            <label>Margem sobre instalação e locação (%)<Input type="number" min="0" max="90" step="0.5" value={item.installationMarginPercent} onChange={(event) => updateItem(index, "installationMarginPercent", event.target.value)}/><small>0% = soma o valor exato no preço final (sem multiplicar pela margem do produto).</small></label>
+          </>}
+        </>}
+        {item.pricingSource === "calculado" && ["produto", "maquina_servico", "composicao_livre"].includes(item.configurator) && <><label className="checkbox-label"><input type="checkbox" checked={item.artIncluded} onChange={(event) => setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, artIncluded: event.target.checked, pricingSnapshot: null } : entry))}/> Cobrar desenvolvimento de arte</label>{item.artIncluded && <label>Valor final do desenvolvimento de arte (R$)<Input type="number" min="0" step="0.01" value={item.artCost} onChange={(event) => updateItem(index, "artCost", event.target.value)}/><small>Somado direto no valor final (sem multiplicar pela margem).</small></label>}</>}
         <label>Custo unitário<Input type="number" min="0" step="0.0001" value={item.unitCost} readOnly={item.pricingSource === "calculado"} onChange={(event) => updateItem(index, "unitCost", event.target.value)} required/></label>
         <label>Preço unitário<Input type="number" min="0" step="0.0001" value={item.unitPrice} onChange={(event) => updateItem(index, "unitPrice", event.target.value)} required/></label>
         <label className="span-2">Instrução para produção<Input value={item.productionNotes} onChange={(event) => updateItem(index, "productionNotes", event.target.value)} placeholder="Acabamento, cor, arquivo, montagem..."/></label>
@@ -915,6 +966,10 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
         quantity={item.quantity}
         laborMinutes={item.laborMinutes}
         installationCost={item.installationIncluded ? item.installationCost : "0"}
+        installationEquipmentType={item.installationIncluded ? item.installationEquipmentType : "nenhum"}
+        installationEquipmentCost={item.installationIncluded && item.installationEquipmentType !== "nenhum" ? item.installationEquipmentCost : "0"}
+        installationTravelCost={item.installationIncluded ? item.installationTravelCost : "0"}
+        installationMarginPercent={item.installationIncluded ? item.installationMarginPercent : "0"}
         artIncluded={item.artIncluded}
         artCost={item.artIncluded ? item.artCost : "0"}
         desiredMarginPercent={item.desiredMarginPercent}
@@ -929,6 +984,11 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
             if (itemIndex !== index) return entry;
             let nextDesc = entry.description;
             if (entry.artIncluded && Number(entry.artCost || 0) > 0 && !/desenvolvimento de arte/i.test(nextDesc)) nextDesc = nextDesc ? `${nextDesc} · com desenvolvimento de arte` : "Com desenvolvimento de arte";
+            if (entry.installationIncluded && (Number(entry.installationCost || 0) > 0 || Number(entry.installationEquipmentCost || 0) > 0 || Number(entry.installationTravelCost || 0) > 0) && !/instala[cç][aã]o/i.test(nextDesc)) {
+              const equipNames: Record<string, string> = { escada: "escada", andaime: "andaime", plataforma: "plataforma elevatória", munck: "caminhão Munck" };
+              const equipSuffix = entry.installationEquipmentType !== "nenhum" && equipNames[entry.installationEquipmentType] ? ` (${equipNames[entry.installationEquipmentType]})` : "";
+              nextDesc = nextDesc ? `${nextDesc} · com instalação${equipSuffix}` : `Com instalação${equipSuffix}`;
+            }
             return { ...entry, ...summary, description: nextDesc, unitCost: String(calculation.unitCost), unitPrice: String(calculation.suggestedUnitPrice), suggestedUnitPrice: calculation.suggestedUnitPrice, wastePercent: calculation.wastePercent, pricingSnapshot: calculation, configurationSnapshot: null };
           }));
           onDirtyChange(true);
@@ -942,7 +1002,7 @@ function NewQuoteForm({ quote, duplicate, prefill, customers, catalog, tenderIte
         showInitialResult={Boolean(item.pricingSnapshot)}
         initialDimensions={{ widthMm: item.widthMm, heightMm: item.heightMm, depthMm: item.depthMm }}
         onChanged={() => { setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, configurationSnapshot: entry.pricingSnapshot ?? entry.configurationSnapshot, pricingSnapshot: null } : entry)); onDirtyChange(true); }}
-        common={{ quantity: item.quantity, laborMinutes: item.laborMinutes, machineMinutes: item.machineMinutes, installationCost: item.installationIncluded ? item.installationCost : "0", desiredMarginPercent: item.desiredMarginPercent, invoiceIncluded: item.invoiceIncluded, invoicePercent: item.invoicePercent, commissionIncluded: item.commissionIncluded, commissionPercent: item.commissionPercent }}
+        common={{ quantity: item.quantity, laborMinutes: item.laborMinutes, machineMinutes: item.machineMinutes, installationCost: item.installationIncluded ? item.installationCost : "0", installationEquipmentType: item.installationIncluded ? item.installationEquipmentType : "nenhum", installationEquipmentCost: item.installationIncluded && item.installationEquipmentType !== "nenhum" ? item.installationEquipmentCost : "0", installationTravelCost: item.installationIncluded ? item.installationTravelCost : "0", installationMarginPercent: item.installationIncluded ? item.installationMarginPercent : "0", desiredMarginPercent: item.desiredMarginPercent, invoiceIncluded: item.invoiceIncluded, invoicePercent: item.invoicePercent, commissionIncluded: item.commissionIncluded, commissionPercent: item.commissionPercent }}
         onLaborSuggested={(minutes) => updateItem(index, "laborMinutes", String(minutes))}
         onCalculated={(calculation, summary) => {
           setItems((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, ...summary, unitCost: String(calculation.unitCost), unitPrice: String(calculation.suggestedUnitPrice), suggestedUnitPrice: calculation.suggestedUnitPrice, wastePercent: calculation.wastePercent, pricingSnapshot: { ...calculation, specialProjectKind: item.configurator as SpecialProjectKind }, configurationSnapshot: null } : entry));

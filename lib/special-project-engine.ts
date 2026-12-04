@@ -23,7 +23,7 @@ export type SpecialProjectInput = {
   kind: SpecialProjectKind; quantity: number; widthMm: number; heightMm: number; depthMm?: number;
   primaryMaterialId: string; secondaryMaterialId?: string; tertiaryMaterialId?: string; machineId?: string; secondaryMachineId?: string;
   woodMaterialId?: string; ropeMaterialId?: string; endCapMaterialId?: string;
-  laborMinutes: number; machineMinutes?: number; secondaryMachineMinutes?: number; totalMachineMinutes?: number; installationCost?: number; extraCost?: number;
+  laborMinutes: number; machineMinutes?: number; secondaryMachineMinutes?: number; totalMachineMinutes?: number; installationCost?: number; installationEquipmentType?: "nenhum" | "escada" | "andaime" | "plataforma" | "munck"; installationEquipmentCost?: number; installationTravelCost?: number; installationMarginPercent?: number; extraCost?: number;
   desiredMarginPercent: number; invoiceIncluded: boolean; invoicePercent: number; commissionIncluded: boolean; commissionPercent: number;
   reinforcementSpacingMm?: number; doubleFrame?: boolean; allowanceMm?: number; weldingCostPerMeter?: number; paintCost?: number;
   paintIncluded?: boolean; fixingType?: string; fixingCost?: number; fixingMaterialId?: string; fixingSpacingMm?: number; fixingQuantity?: number;
@@ -68,7 +68,7 @@ const round = (value: number, decimals = 4) => Number(value.toFixed(decimals));
 const isLinearMaterial = (material: Material) => ["rolo", "metro"].includes(material.format);
 const unitCost = (material: Material) => material.format === "rolo" && n(material.length_m) ? n(material.package_cost) / n(material.length_m) : n(material.package_cost) / Math.max(n(material.purchase_quantity), .000001);
 
-function roll(material: Material, widthMm: number, heightMm: number, quantity: number, wastePercent: number, allowanceWidth = 0, allowanceHeight = 0, linearMeterCost?: number, allowStrips = false) {
+function roll(material: Material, widthMm: number, heightMm: number, quantity: number, wastePercent: number, allowanceWidth = 0, allowanceHeight = 0, linearMeterCost?: number, allowStrips = false, sharedRoll = false) {
   const rollWidth = n(material.usable_width_mm || material.width_mm);
   if (!isLinearMaterial(material)) throw new Error(`O material “${material.name}” precisa estar cadastrado como Rolo ou Metro linear.`);
   if (!rollWidth) throw new Error(`Informe a largura útil do material “${material.name}”.`);
@@ -85,13 +85,19 @@ function roll(material: Material, widthMm: number, heightMm: number, quantity: n
         : quantity * strips * item.advance / 1000;
       return { ...item, columns, strips, length };
     })
-    .sort((a, b) => a.length - b.length);
+    .sort((a, b) => a.strips - b.strips || a.length - b.length);
   if (!layouts.length) throw new Error(`A peça não cabe no rolo “${material.name}” de ${rollWidth} mm.`);
   const best = layouts[0];
-  const length = best.length * (1 + wastePercent / 100);
-  const purchasedArea = length * rollWidth / 1000;
+  const physicalLength = best.length * (1 + wastePercent / 100);
+  const physicalArea = physicalLength * rollWidth / 1000;
   const productionArea = pieceW * pieceH * quantity / 1e6;
-  return { cost: length * n(linearMeterCost || unitCost(material)), length, purchasedArea, productionArea, wasteArea: Math.max(0, purchasedArea - productionArea), rotated: best.rotated, columns: best.columns, strips: best.strips, rollWidth };
+  const usedAcrossMm = best.strips === 1 ? best.across * Math.min(quantity, best.columns) : rollWidth;
+  const unusedSideWidthMm = Math.max(0, rollWidth - usedAcrossMm);
+  const sharedApplied = Boolean(sharedRoll && best.strips === 1 && unusedSideWidthMm >= 150 && physicalArea > productionArea * (1 + wastePercent / 100));
+  const purchasedArea = sharedApplied ? Math.min(physicalArea, productionArea * (1 + wastePercent / 100)) : physicalArea;
+  const length = sharedApplied ? purchasedArea / Math.max(rollWidth / 1000, 0.001) : physicalLength;
+  const reusableArea = sharedApplied ? Math.max(0, physicalArea - purchasedArea) : 0;
+  return { cost: length * n(linearMeterCost || unitCost(material)), length, physicalLength, purchasedArea, productionArea, wasteArea: Math.max(0, purchasedArea - productionArea), reusableArea, sharedApplied, rotated: best.rotated, columns: best.columns, strips: best.strips, rollWidth };
 }
 
 function sheet(material: Material, widthMm: number, heightMm: number, quantity: number, wastePercent: number) {
@@ -221,22 +227,50 @@ function finish(input: SpecialProjectInput, settings: Settings, lines: Line[], b
   const overheadMinutes = input.batchProduction ? groupedOperationalMinutes : fullOperationalMinutes;
   const overheadHours = overheadMinutes / 60;
   if (overheadHours && n(settings.overhead_hour)) lines.push({ key: "overhead", label: input.batchProduction ? "Rateio operacional agrupado" : "Rateio operacional", detail: input.batchProduction ? `${round(overheadMinutes, 1)} min equivalentes do lote × R$ ${round(n(settings.overhead_hour), 2)}/h · produção compartilhada com outros trabalhos` : `${round(overheadHours, 2)} h produtivas × R$ ${round(n(settings.overhead_hour), 2)}/h`, amount: overheadHours * n(settings.overhead_hour) });
-  if (n(input.installationCost)) lines.push({ key: "installation", label: "Instalação terceirizada", detail: "Custo informado para este trabalho", amount: n(input.installationCost) });
-  if (n(input.extraCost)) lines.push({ key: "extra", label: "Outros custos", detail: "Frete, arte, acabamento ou terceiro", amount: n(input.extraCost) });
-  let direct = lines.reduce((sum, line) => sum + line.amount, 0);
-  const contingency = direct * n(settings.contingency_percent) / 100;
+  if (n(input.extraCost)) lines.push({ key: "extra", label: "Outros custos", detail: "Frete, acabamento ou terceiro", amount: n(input.extraCost) });
+  let productionDirect = lines.reduce((sum, line) => sum + line.amount, 0);
+  const contingency = productionDirect * n(settings.contingency_percent) / 100;
   if (contingency) lines.push({ key: "contingency", label: "Reserva técnica", detail: `${settings.contingency_percent}%`, amount: contingency });
-  direct += contingency;
+  productionDirect += contingency;
+
+  // Arte e instalação/equipamentos em altura NÃO multiplicam pela margem cheia de fabricação nem levam reserva técnica
+  const artCharge = input.artIncluded && n(input.artCost) > 0 ? n(input.artCost) : 0;
+  const installService = n(input.installationCost);
+  const installEquip = n(input.installationEquipmentCost);
+  const installTravel = n(input.installationTravelCost);
+  const installBase = installService + installEquip + installTravel;
+  const installMarginPct = Math.min(90, n(input.installationMarginPercent));
+  const installMarginAmount = installBase * installMarginPct / 100;
+  const installSale = installBase + installMarginAmount;
+
+  const equipmentLabels: Record<string, string> = {
+    escada: "Escada / acesso em altura",
+    andaime: "Andaime",
+    plataforma: "Plataforma elevatória (PTA)",
+    munck: "Caminhão Munck / guindaste",
+  };
+  if (artCharge > 0) lines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Somado direto no valor final (sem multiplicador de margem)", amount: artCharge });
+  if (installService > 0) lines.push({ key: "installation", label: "Instalação", detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: installService });
+  if (installEquip > 0) {
+    const equipLabel = equipmentLabels[input.installationEquipmentType || "andaime"] ?? "Andaime / acesso em altura";
+    lines.push({ key: "installation-equipment", label: `Locação / acesso · ${equipLabel}`, detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: installEquip });
+  }
+  if (installTravel > 0) lines.push({ key: "installation-travel", label: "Deslocamento / frete de instalação", detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: installTravel });
+  if (installMarginAmount > 0) lines.push({ key: "installation-margin", label: "Margem sobre instalação e locação", detail: `${round(installMarginPct, 1)}% sobre R$ ${round(installBase, 2)}`, amount: installMarginAmount });
+
+  const totalCost = productionDirect + installBase;
   const tax = input.invoiceIncluded ? n(input.invoicePercent || settings.tax_percent) : 0;
   const commission = input.commissionIncluded ? n(input.commissionPercent || settings.commission_percent) : 0;
   const margin = n(input.desiredMarginPercent || settings.target_margin_percent), maxMargin = Math.max(margin, n(settings.maximum_margin_percent));
   if (tax + commission + maxMargin >= 95) throw new Error("Impostos, comissão e margem somados precisam ser menores que 95%.");
-  const price = (appliedMargin: number) => direct / Math.max(1 - (tax + commission + appliedMargin) / 100, .05);
+  const productionPrice = (appliedMargin: number) => productionDirect / Math.max(1 - (tax + commission + appliedMargin) / 100, .05);
   const increment = Math.max(n(settings.rounding_increment), .01);
   const rounded = (value: number) => Math.ceil(Math.max(value, n(settings.minimum_order_value)) / increment) * increment;
-  const minimum = rounded(price(0)), average = rounded(price(margin)), maximum = rounded(price(maxMargin));
-  const qty = Math.max(n(input.quantity), 1), profit = average * (1 - (tax + commission) / 100) - direct;
-  return { ...baseMetrics, totalCost: round(direct, 2), unitCost: round(direct / qty, 4), costBasedPrice: round(price(margin), 2), tablePrice: null, priceReason: "Custo técnico completo + despesas + margem configurada", suggestedPrice: round(average, 2), suggestedUnitPrice: round(average / qty, 4), minimumSuggestedPrice: round(minimum, 2), averageSuggestedPrice: round(average, 2), maximumSuggestedPrice: round(maximum, 2), desiredMarginPercent: margin, taxPercent: round(tax, 2), commissionPercent: round(commission, 2), missingComponents, expectedGrossProfit: round(profit, 2), effectiveMarginPercent: average ? round(profit / average * 100, 2) : 0, costLines: lines.map((x) => ({ ...x, amount: round(x.amount, 4) })), stockUsages: stockUsages.map((x) => ({ ...x, quantity: round(x.quantity, 6) })), projectMetrics, projectInput: { ...input } };
+  const minimum = rounded(productionPrice(0) + artCharge + installBase);
+  const average = rounded(productionPrice(margin) + artCharge + installSale);
+  const maximum = rounded(productionPrice(maxMargin) + artCharge + installSale);
+  const qty = Math.max(n(input.quantity), 1), profit = average * (1 - (tax + commission) / 100) - totalCost;
+  return { ...baseMetrics, totalCost: round(totalCost, 2), unitCost: round(totalCost / qty, 4), costBasedPrice: round(productionPrice(margin) + artCharge + installSale, 2), tablePrice: null, priceReason: "Custo técnico de fabricação + margem + arte e instalação sem multiplicador", suggestedPrice: round(average, 2), suggestedUnitPrice: round(average / qty, 4), minimumSuggestedPrice: round(minimum, 2), averageSuggestedPrice: round(average, 2), maximumSuggestedPrice: round(maximum, 2), desiredMarginPercent: margin, taxPercent: round(tax, 2), commissionPercent: round(commission, 2), missingComponents, expectedGrossProfit: round(profit, 2), effectiveMarginPercent: average ? round(profit / average * 100, 2) : 0, costLines: lines.map((x) => ({ ...x, amount: round(x.amount, 4) })), stockUsages: stockUsages.map((x) => ({ ...x, quantity: round(x.quantity, 6) })), projectMetrics, projectInput: { ...input } };
 }
 
 export function calculateSpecialProject(input: SpecialProjectInput, materials: Material[], machines: Machine[], settings: Settings): SpecialProjectResult {
@@ -284,22 +318,22 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
   } else if (input.kind === "lona_backdrop") {
     if (!isLinearMaterial(primary) || primary.category !== "lona" && !/lona/i.test(primary.name)) throw new Error("Selecione uma lona cadastrada como Rolo ou Metro linear.");
     const allowance = n(input.allowanceMm);
-    const layout = roll(primary, w, h, q, n(input.wastePercent || primary.default_waste_percent), allowance * 2, allowance * 2, undefined, true);
+    const layout = roll(primary, w, h, q, n(input.wastePercent || primary.default_waste_percent), allowance * 2, allowance * 2, undefined, true, Boolean(input.batchProduction));
     purchasedArea = layout.purchasedArea; wasteArea = layout.wasteArea; rotated = layout.rotated; materialCost = layout.cost; effectiveArea = layout.productionArea; varnishArea = layout.productionArea;
     calculatedWasteCost = layout.purchasedArea ? layout.cost * layout.wasteArea / layout.purchasedArea : 0;
-    lines.push({ key: "backdrop-canvas", label: primary.name, detail: `${round(layout.length, 3)} m lineares · sobra de ${round(allowance, 0)} mm em todo o perímetro${layout.strips > 1 ? ` · dividido em ${layout.strips} faixa(s) para emenda` : ""} · ${layout.rotated ? "girada 90°" : "normal"}`, amount: layout.cost });
+    lines.push({ key: "backdrop-canvas", label: primary.name, detail: `${round(layout.length, 3)} m${layout.sharedApplied ? ` eq. (avanço ${round(layout.physicalLength, 2)} m · ${round(layout.reusableArea, 2)} m² livres no RIP compartilhado)` : " lineares"} · sobra de ${round(allowance, 0)} mm em todo o perímetro${layout.strips > 1 ? ` · dividido em ${layout.strips} faixa(s) para emenda` : ""} · ${layout.rotated ? "girada 90°" : "normal"}`, amount: layout.cost });
     stock.push({ materialId: primary.id, materialName: primary.name, quantity: layout.length, unit: "m", source: "lona-backdrop" });
     if (n(input.finishingCost)) lines.push({ key: "backdrop-finishing", label: "Acabamento complementar", detail: input.fixingType || "Custo direto informado", amount: n(input.finishingCost) });
-    materialUsage = `${round(layout.length, 2)} m de ${primary.name}${input.fixingType ? ` · acabamento: ${input.fixingType}` : ""}`;
-    Object.assign(metrics, { product: "Lona backdrop", canvasLinearM: round(layout.length, 3), finishingAllowanceMm: allowance, finish: input.fixingType || "não informado", panels: layout.strips, rotated: layout.rotated });
+    materialUsage = `${round(layout.length, 2)} m${layout.sharedApplied ? " eq." : ""} de ${primary.name}${input.fixingType ? ` · acabamento: ${input.fixingType}` : ""}`;
+    Object.assign(metrics, { product: "Lona backdrop", canvasLinearM: round(layout.length, 3), finishingAllowanceMm: allowance, finish: input.fixingType || "não informado", panels: layout.strips, rotated: layout.rotated, batchProduction: Boolean(input.batchProduction) });
   } else if (input.kind === "banner" || input.kind === "faixa") {
     if (!isLinearMaterial(primary) || primary.category !== "lona" && !/lona/i.test(primary.name)) throw new Error("Selecione uma lona cadastrada como Rolo ou Metro linear.");
     const allowance = n(input.allowanceMm);
     const banner = input.kind === "banner";
-    const layout = roll(primary, w, h, q, n(input.wastePercent || primary.default_waste_percent), banner ? 0 : allowance * 2, banner ? allowance * 2 : 0);
+    const layout = roll(primary, w, h, q, n(input.wastePercent || primary.default_waste_percent), banner ? 0 : allowance * 2, banner ? allowance * 2 : 0, undefined, false, Boolean(input.batchProduction));
     purchasedArea = layout.purchasedArea; wasteArea = layout.wasteArea; rotated = layout.rotated; materialCost = layout.cost; effectiveArea = layout.productionArea; varnishArea = layout.productionArea;
     calculatedWasteCost = layout.purchasedArea ? layout.cost * layout.wasteArea / layout.purchasedArea : 0;
-    lines.push({ key: "printed-canvas", label: primary.name, detail: `${round(layout.length, 3)} m lineares · margem de acabamento ${round(allowance, 0)} mm em cada ${banner ? "borda horizontal" : "lateral"} · ${layout.rotated ? "girada 90°" : "normal"}`, amount: layout.cost });
+    lines.push({ key: "printed-canvas", label: primary.name, detail: `${round(layout.length, 3)} m${layout.sharedApplied ? ` eq. (avanço ${round(layout.physicalLength, 2)} m · ${round(layout.reusableArea, 2)} m² livres no RIP compartilhado)` : " lineares"} · margem de acabamento ${round(allowance, 0)} mm em cada ${banner ? "borda horizontal" : "lateral"} · ${layout.rotated ? "girada 90°" : "normal"}`, amount: layout.cost });
     stock.push({ materialId: primary.id, materialName: primary.name, quantity: layout.length, unit: "m", source: input.kind });
 
     const addAccessory = (id: string | undefined, required: number, label: string, key: string, piecesWhenUnit?: number) => {
@@ -339,11 +373,11 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
   } else if (input.kind === "adesivo_cor") {
     if (!isLinearMaterial(primary) || primary.category !== "vinil" && !/adesivo|vinil/i.test(primary.name)) throw new Error("Selecione um adesivo na cor em Rolo ou Metro linear.");
     const waste = n(input.wastePercent || primary.default_waste_percent);
-    const vinyl = roll(primary, w, h, q, waste, 0, 0, n(input.primaryLinearMeterCost) || undefined, true);
+    const vinyl = roll(primary, w, h, q, waste, 0, 0, n(input.primaryLinearMeterCost) || undefined, true, Boolean(input.batchProduction));
     purchasedArea = vinyl.purchasedArea; wasteArea = vinyl.wasteArea; rotated = vinyl.rotated; materialCost = vinyl.cost; effectiveArea = vinyl.productionArea; varnishArea = vinyl.productionArea;
     calculatedWasteCost = vinyl.purchasedArea ? vinyl.cost * vinyl.wasteArea / vinyl.purchasedArea : 0;
     const cut = Boolean(input.vinylCutIncluded);
-    lines.push({ key: "color-vinyl", label: primary.name, detail: `${round(vinyl.length, 3)} m lineares${vinyl.strips > 1 ? ` · dividido em ${vinyl.strips} faixa(s)` : ""} · ${cut ? "recorte eletrônico" : "adesivo liso, sem recorte"}`, amount: vinyl.cost });
+    lines.push({ key: "color-vinyl", label: primary.name, detail: `${round(vinyl.length, 3)} m${vinyl.sharedApplied ? ` eq. (avanço ${round(vinyl.physicalLength, 2)} m · ${round(vinyl.reusableArea, 2)} m² livres no rolo compartilhado)` : " lineares"}${vinyl.strips > 1 ? ` · dividido em ${vinyl.strips} faixa(s)` : ""} · ${cut ? "recorte eletrônico" : "adesivo liso, sem recorte"}`, amount: vinyl.cost });
     stock.push({ materialId: primary.id, materialName: primary.name, quantity: vinyl.length, unit: "m", source: cut ? "adesivo-cor-recorte" : "adesivo-cor-liso" });
     const extraColors: string[] = [];
     for (const extra of input.additionalVinyls ?? []) {
@@ -371,10 +405,10 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
   } else if (input.kind === "adesivo_impresso" || input.kind === "adesivo_impresso_recorte") {
     if (!isLinearMaterial(primary) || primary.category !== "vinil" && !/adesivo|vinil/i.test(primary.name)) throw new Error("Selecione um adesivo para impressão em Rolo ou Metro linear.");
     const waste = n(input.wastePercent || primary.default_waste_percent);
-    const vinyl = roll(primary, w, h, q, waste, 0, 0, n(input.primaryLinearMeterCost) || undefined, true);
+    const vinyl = roll(primary, w, h, q, waste, 0, 0, n(input.primaryLinearMeterCost) || undefined, true, Boolean(input.batchProduction));
     purchasedArea = vinyl.purchasedArea; wasteArea = vinyl.wasteArea; rotated = vinyl.rotated; materialCost = vinyl.cost; effectiveArea = vinyl.productionArea; varnishArea = vinyl.productionArea;
     calculatedWasteCost = vinyl.purchasedArea ? vinyl.cost * vinyl.wasteArea / vinyl.purchasedArea : 0;
-    lines.push({ key: "printed-vinyl", label: primary.name, detail: `${round(vinyl.length, 3)} m lineares${vinyl.strips > 1 ? ` · dividido em ${vinyl.strips} faixa(s)` : ""} · impressão digital`, amount: vinyl.cost });
+    lines.push({ key: "printed-vinyl", label: primary.name, detail: `${round(vinyl.length, 3)} m${vinyl.sharedApplied ? ` eq. (avanço ${round(vinyl.physicalLength, 2)} m · ${round(vinyl.reusableArea, 2)} m² livres no RIP compartilhado)` : " lineares"}${vinyl.strips > 1 ? ` · dividido em ${vinyl.strips} faixa(s)` : ""} · impressão digital`, amount: vinyl.cost });
     stock.push({ materialId: primary.id, materialName: primary.name, quantity: vinyl.length, unit: "m", source: "adesivo-impresso" });
     let protectionName = "", maskName = "";
     if (secondary) {
@@ -487,7 +521,7 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
     const boardEquivalentSheets = boardChargeableArea / Math.max(boardSheetArea, .000001);
     const boardCost = boardEquivalentSheets * unitCost(primary);
     const board = { ...boardLayout, cost: boardCost, purchasedArea: boardChargeableArea, wasteArea: boardWasteArea };
-    const automaticSticker = roll(secondary, w, h, q * sides, stickerWaste, 0, 0, undefined, true);
+    const automaticSticker = roll(secondary, w, h, q * sides, stickerWaste, 0, 0, undefined, true, Boolean(input.batchProduction));
     const informedStickerLength = n(input.adhesiveLengthM);
     const sticker = informedStickerLength > 0 ? {
       ...automaticSticker,
@@ -1412,9 +1446,6 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
   if (input.varnishIncluded && varnishArea > 0) {
     const varnishRate = n(input.varnishRateM2 ?? 10);
     lines.push({ key: "protective-varnish", label: "Verniz protetor", detail: `${round(varnishArea, 4)} m² × R$ ${round(varnishRate, 2)}/m²`, amount: varnishArea * varnishRate });
-  }
-  if (input.artIncluded && n(input.artCost) > 0) {
-    lines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Criação / fechamento de arte", amount: n(input.artCost) });
   }
   machineLine(machine, settings, calculatedMachineMinutes, effectiveArea, lines, stock);
   if (["placa_adesivada", "placa_acm_letra_caixa", "adesivo_impresso_recorte"].includes(input.kind)) machineLine(secondaryMachine, settings, n(input.secondaryMachineMinutes), secondaryMachineArea, lines, stock, "secondary-machine");

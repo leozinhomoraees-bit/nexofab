@@ -314,7 +314,7 @@ function Simulator({ catalog }: { catalog: PricingCatalog }) {
         {varnishIncluded && <label>Valor do verniz (R$/m²)<Input type="number" min="0" step="0.01" value={varnishRateM2} onChange={(event) => setVarnishRateM2(event.target.value)}/></label>}
       </>}
       <label className="checkbox-label"><input type="checkbox" checked={artIncluded} onChange={(event) => setArtIncluded(event.target.checked)}/> Cobrar desenvolvimento de arte</label>
-      {artIncluded && <label>Valor do desenvolvimento de arte (R$)<Input type="number" min="0" step="0.01" value={artCost} onChange={(event) => setArtCost(event.target.value)}/></label>}
+      {artIncluded && <label>Valor final do desenvolvimento de arte (R$)<Input type="number" min="0" step="0.01" value={artCost} onChange={(event) => setArtCost(event.target.value)}/><small>Somado direto no valor final (sem multiplicar pela margem).</small></label>}
     </div><Feedback message={message}/><Button type="submit" disabled={calculating}><Calculator/>{calculating ? "Calculando..." : "Calcular custo e preço"}</Button>
   </form>{calculation && <CalculationResult calculation={calculation}/>}</div>;
 }

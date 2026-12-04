@@ -77,6 +77,16 @@ export type PricingProduct = {
   pricing_product_components?: PricingProductComponent[];
 };
 
+export type InstallationEquipmentType = "nenhum" | "escada" | "andaime" | "plataforma" | "munck";
+
+export const installationEquipmentLabels: Record<InstallationEquipmentType, string> = {
+  nenhum: "Térreo / sem equipamento extra",
+  escada: "Escada / acesso em altura",
+  andaime: "Andaime",
+  plataforma: "Plataforma elevatória (PTA)",
+  munck: "Caminhão Munck / guindaste",
+};
+
 export type PricingCalculationInput = {
   model: "rolo" | "chapa" | "consumo";
   widthMm: number;
@@ -90,6 +100,11 @@ export type PricingCalculationInput = {
   laborMinutes?: number;
   machineMinutes?: number;
   extraCost?: number;
+  installationCost?: number;
+  installationEquipmentType?: InstallationEquipmentType;
+  installationEquipmentCost?: number;
+  installationTravelCost?: number;
+  installationMarginPercent?: number;
   invoiceIncluded?: boolean;
   commissionIncluded?: boolean;
   invoicePercent?: number;
@@ -256,9 +271,6 @@ export function calculatePricing(material: PricingMaterial, machine: PricingMach
     const varnishRate = positive(input.varnishRateM2 ?? 10);
     lines.push({ key: "protective-varnish", label: "Verniz protetor", detail: `${round(varnishArea, 4)} m² × R$ ${round(varnishRate, 2)}/m²`, amount: varnishArea * varnishRate });
   }
-  if (input.artIncluded && positive(input.artCost) > 0) {
-    lines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Criação / fechamento de arte", amount: positive(input.artCost) });
-  }
   let machineHours = 0;
   let machineCost = 0;
   if (machine) {
@@ -329,7 +341,36 @@ export function calculatePricing(material: PricingMaterial, machine: PricingMach
   const directCost = lines.reduce((sum, line) => sum + line.amount, 0);
   const contingency = directCost * positive(settings.contingency_percent) / 100;
   if (contingency) lines.push({ key: "contingency", label: "Reserva técnica", detail: `${round(settings.contingency_percent, 2)}%`, amount: contingency });
-  const totalCost = directCost + contingency;
+  const productionCost = directCost + contingency;
+
+  // Arte e instalação/equipamentos em altura NÃO multiplicam pela margem cheia de fabricação nem levam reserva técnica
+  const artCharge = input.artIncluded ? positive(input.artCost) : 0;
+  const installService = positive(input.installationCost);
+  const installEquip = positive(input.installationEquipmentCost);
+  const installTravel = positive(input.installationTravelCost);
+  const installBase = installService + installEquip + installTravel;
+  const installMarginPct = Math.min(90, positive(input.installationMarginPercent));
+  const installMarginAmount = installBase * installMarginPct / 100;
+  const installSale = installBase + installMarginAmount;
+
+  if (artCharge > 0) {
+    lines.push({ key: "art-development", label: "Desenvolvimento de arte", detail: "Somado direto no valor final (sem multiplicador de margem)", amount: artCharge });
+  }
+  if (installService > 0) {
+    lines.push({ key: "installation", label: "Instalação", detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: installService });
+  }
+  if (installEquip > 0) {
+    const equipType = input.installationEquipmentType && input.installationEquipmentType !== "nenhum" ? input.installationEquipmentType : "andaime";
+    lines.push({ key: "installation-equipment", label: `Locação / acesso · ${installationEquipmentLabels[equipType]}`, detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: installEquip });
+  }
+  if (installTravel > 0) {
+    lines.push({ key: "installation-travel", label: "Deslocamento / frete de instalação", detail: installMarginPct > 0 ? `Repasse direto (+${round(installMarginPct, 1)}% margem de instalação)` : "Repasse direto no valor final (sem multiplicador)", amount: installTravel });
+  }
+  if (installMarginAmount > 0) {
+    lines.push({ key: "installation-margin", label: "Margem sobre instalação e locação", detail: `${round(installMarginPct, 1)}% sobre R$ ${round(installBase, 2)}`, amount: installMarginAmount });
+  }
+
+  const totalCost = productionCost + installBase;
   const taxPercent = input.invoiceIncluded ? positive(input.invoicePercent ?? settings.tax_percent) : 0;
   const commissionPercent = input.commissionIncluded ? positive(input.commissionPercent ?? settings.commission_percent) : 0;
   const commercialDeductions = taxPercent + commissionPercent;
@@ -337,17 +378,17 @@ export function calculatePricing(material: PricingMaterial, machine: PricingMach
   const maximumPercent = Math.max(desiredPercent, positive(settings.maximum_margin_percent));
   const profitMode = product?.profit_calculation_mode ?? "margin";
   if (commercialDeductions >= 95 || profitMode === "margin" && commercialDeductions + maximumPercent >= 95) throw new Error("A soma das deduções e da margem deve ser menor que 95%.");
-  const minimumPriceRaw = totalCost / Math.max(1 - commercialDeductions / 100, 0.05);
-  const priceFor = (percent: number) => profitMode === "markup"
-    ? totalCost * (1 + percent / 100) / Math.max(1 - commercialDeductions / 100, 0.05)
-    : totalCost / Math.max(1 - (commercialDeductions + percent) / 100, 0.05);
+  const minimumPriceRaw = productionCost / Math.max(1 - commercialDeductions / 100, 0.05) + artCharge + installBase;
+  const priceFor = (percent: number) => (profitMode === "markup"
+    ? productionCost * (1 + percent / 100) / Math.max(1 - commercialDeductions / 100, 0.05)
+    : productionCost / Math.max(1 - (commercialDeductions + percent) / 100, 0.05)) + artCharge + installSale;
   const averagePriceRaw = priceFor(desiredPercent);
   const maximumPriceRaw = priceFor(maximumPercent);
   const costBasedPrice = averagePriceRaw;
   const billableMeasure = product?.rate_basis === "m2" ? usage.netAreaM2
     : product?.rate_basis === "linear_meter" ? usage.linearMeters
     : product?.rate_basis === "unit" ? input.quantity : 1;
-  const tablePrice = product && positive(product.sale_rate) > 0 ? billableMeasure * positive(product.sale_rate) : null;
+  const tablePrice = product && positive(product.sale_rate) > 0 ? billableMeasure * positive(product.sale_rate) + artCharge + installSale : null;
   const selectedPrice = !includeMaterialCost ? costBasedPrice
     : product?.pricing_method === "table" ? positive(tablePrice)
     : product?.pricing_method === "higher_of" ? Math.max(costBasedPrice, positive(tablePrice))
