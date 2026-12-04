@@ -17,9 +17,9 @@ function ItemDescription({ item }: { item: ProposalItem }) {
   return <div><b>{item.description}</b><small>{item.material || item.service_type || "Produção personalizada"}{item.width_mm && item.height_mm ? ` · ${item.width_mm} × ${item.height_mm} mm` : ""}</small></div>;
 }
 
-export function ProposalConfigurator({ items, token, status, quoteNumber, freight, discount, deliveryDays, paymentTerms, installationIncluded, expired }: {
+export function ProposalConfigurator({ items, token, status, quoteNumber, freight, discount, deliveryDays, paymentTerms, installationIncluded, expired, demoMode = false }: {
   items: ProposalItem[]; token: string; status: string; quoteNumber: number; freight: number; discount: number;
-  deliveryDays?: number | null; paymentTerms?: string | null; installationIncluded?: boolean | null; expired: boolean;
+  deliveryDays?: number | null; paymentTerms?: string | null; installationIncluded?: boolean | null; expired: boolean; demoMode?: boolean;
 }) {
   const fixedItems = items.filter((item) => !item.option_group);
   const groups = useMemo(() => {
@@ -38,6 +38,7 @@ export function ProposalConfigurator({ items, token, status, quoteNumber, freigh
   const [selections, setSelections] = useState<Record<string, string>>(initial);
 
   useEffect(() => {
+    if (demoMode) return;
     const key = `nexofab-proposal-viewed:${token.slice(0, 16)}`;
     try {
       if (window.sessionStorage.getItem(key)) return;
@@ -49,7 +50,7 @@ export function ProposalConfigurator({ items, token, status, quoteNumber, freigh
       method: "PATCH",
       keepalive: true,
     }).catch(() => undefined);
-  }, [token]);
+  }, [token, demoMode]);
   const selectedItems = groups.map(([group, entries]) => entries.find((item) => item.id === selections[group])).filter((item): item is ProposalItem => Boolean(item));
   const choicesComplete = groups.every(([group]) => Boolean(selections[group]));
   const subtotal = [...fixedItems, ...selectedItems].reduce((sum, item) => sum + Number(item.total ?? Number(item.quantity) * Number(item.unit_price)), 0);
@@ -72,6 +73,6 @@ export function ProposalConfigurator({ items, token, status, quoteNumber, freigh
 
     <div className="proposal-bottom"><div className="proposal-conditions"><h3>Condições comerciais</h3><dl><div><dt>Prazo de produção</dt><dd>{deliveryDays ? `${deliveryDays} dias` : "A definir"}</dd></div><div><dt>Pagamento</dt><dd>{paymentTerms || "A combinar"}</dd></div><div><dt>Instalação</dt><dd>{installationIncluded ? "Inclusa" : "Não inclusa"}</dd></div></dl></div><div className="proposal-totals"><div><span>Itens selecionados</span><b>{currency.format(subtotal)}</b></div>{Number(freight) > 0 && <div><span>Frete / deslocamento</span><b>{currency.format(Number(freight))}</b></div>}{appliedDiscount > 0 && <div><span>Desconto</span><b>- {currency.format(appliedDiscount)}</b></div>}<div className="proposal-total"><span>{choicesComplete ? "Total da sua escolha" : "Total parcial"}</span><strong>{currency.format(total)}</strong></div>{groups.length > 0 && !choicesComplete && <p className="proposal-total-help">O valor final aparecerá após selecionar uma opção em cada grupo.</p>}</div></div>
 
-    {expired ? <div className="proposal-expired no-print">Esta proposta está fora da validade. Entre em contato para receber valores atualizados.</div> : <ProposalActions token={token} initialStatus={status} quoteNumber={quoteNumber} selectedItemIds={selectedItems.map((item) => item.id)} choicesComplete={choicesComplete}/>} 
+    {expired ? <div className="proposal-expired no-print">Esta proposta está fora da validade. Entre em contato para receber valores atualizados.</div> : <ProposalActions token={token} initialStatus={status} quoteNumber={quoteNumber} selectedItemIds={selectedItems.map((item) => item.id)} choicesComplete={choicesComplete} demoMode={demoMode}/>} 
   </>;
 }

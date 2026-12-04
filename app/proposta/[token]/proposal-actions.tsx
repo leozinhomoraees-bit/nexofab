@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, MessageCircle, Printer, X } from "lucide-react";
 
-export function ProposalActions({ token, initialStatus, quoteNumber, selectedItemIds = [], choicesComplete = true }: { token: string; initialStatus: string; quoteNumber: number; selectedItemIds?: string[]; choicesComplete?: boolean }) {
+export function ProposalActions({ token, initialStatus, quoteNumber, selectedItemIds = [], choicesComplete = true, demoMode = false }: { token: string; initialStatus: string; quoteNumber: number; selectedItemIds?: string[]; choicesComplete?: boolean; demoMode?: boolean }) {
   const [status, setStatus] = useState(initialStatus);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -11,6 +11,15 @@ export function ProposalActions({ token, initialStatus, quoteNumber, selectedIte
 
   async function respond(action: "aprovar" | "recusar") {
     if (action === "aprovar" && !choicesComplete) { setMessage("Selecione uma opção em cada grupo antes de aprovar."); return; }
+    if (demoMode) {
+      setStatus(action === "aprovar" ? "aprovado" : "recusado");
+      setMessage(
+        action === "aprovar"
+          ? "Demonstração: proposta aprovada! No seu NexoFab, isso gera a Ordem de Produção na hora e avisa sua equipe."
+          : "Demonstração: resposta registrada! No seu NexoFab, sua equipe recebe o aviso para ajustar a proposta."
+      );
+      return;
+    }
     const label = action === "aprovar" ? "aprovar" : "recusar";
     if (!window.confirm(`Deseja realmente ${label} esta proposta?`)) return;
     setSaving(true); setMessage("");
