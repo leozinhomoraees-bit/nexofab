@@ -11,7 +11,7 @@ export function OsQrCode({ orderId, orderNumber }: { orderId: string; orderNumbe
 
   useEffect(() => {
     let active = true;
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://nexofab.vercel.app";
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://www.nexofab.com.br";
     const target = `${origin}/gestao?secao=producao&os=${encodeURIComponent(orderId)}`;
 
     QRCode.toDataURL(target, {

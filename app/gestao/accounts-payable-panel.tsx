@@ -25,11 +25,13 @@ const paymentLabels: Record<string, string> = { boleto: "Boleto", pix: "PIX", tr
 const documentLabels: Record<string, string> = { boleto: "Boleto", nota_fiscal: "Nota fiscal", fatura: "Fatura", recibo: "Recibo", contrato: "Contrato", imposto: "Imposto/guia", folha: "Folha/pessoal", outro: "Outro" };
 
 function addFrequency(value: string, index: number, frequency: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
   const date = new Date(`${value}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return "";
   const days: Record<string, number> = { semanal: 7, quinzenal: 15 };
   if (days[frequency]) date.setDate(date.getDate() + days[frequency] * index);
   else date.setMonth(date.getMonth() + ({ mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 }[frequency] ?? 1) * index);
-  return date.toISOString().slice(0, 10);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
 function buildInstallments(total: number, count: number, firstDue: string, frequency: string, method: string): DraftInstallment[] {

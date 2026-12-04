@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, Calculator, CheckCircle2, Layers3, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,16 +56,16 @@ async function calculatePart(body: Record<string, unknown>) {
 const blankComponent = (label = "Material principal"): FlexibleComponent => ({ key: uid(), label, materialId: "", widthMm: "", heightMm: "", quantityPerProduct: "1" });
 
 export function FlexibleCompositionConfigurator({ catalog, quantity, laborMinutes, installationCost, artIncluded = false, artCost = "0", desiredMarginPercent, invoiceIncluded, invoicePercent, commissionIncluded, commissionPercent, initial, showInitialResult = true, onCalculated }: Props) {
-  const [liveCatalog, setLiveCatalog] = useState<PricingCatalog>(catalog);
+  const [refreshed, setRefreshed] = useState<{ base: PricingCatalog; data: PricingCatalog } | null>(null);
+  const liveCatalog = refreshed?.base === catalog ? refreshed.data : catalog;
   const [catalogRefreshing, setCatalogRefreshing] = useState(false);
-  useEffect(() => { setLiveCatalog(catalog); }, [catalog]);
   async function refreshCatalog(silent = false) {
     setCatalogRefreshing(true); if (!silent) setMessage("");
     try {
       const response = await fetch("/api/gestao/precificacao", { cache: "no-store" });
       const updated = await response.json();
       if (!response.ok) throw new Error(updated.error ?? "Não foi possível atualizar os insumos.");
-      setLiveCatalog(updated);
+      setRefreshed({ base: catalog, data: updated });
       if (!silent) setMessage(`Cadastro atualizado: ${updated.materials?.length ?? 0} insumo(s) disponível(is).`);
     } catch (error) { if (!silent) setMessage((error as Error).message); }
     finally { setCatalogRefreshing(false); }

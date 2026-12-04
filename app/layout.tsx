@@ -9,7 +9,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 import "./site.css";
 
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://nexofab.vercel.app").replace(/\/+$/, "");
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.nexofab.com.br").replace(/\/+$/, "");
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

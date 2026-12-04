@@ -50,7 +50,7 @@ export function OsShippingLabelsDialog({
 
   useEffect(() => {
     let active = true;
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://nexofab.vercel.app";
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://www.nexofab.com.br";
     const url = `${origin}/gestao?secao=producao&os=${encodeURIComponent(order.id)}`;
     QRCode.toDataURL(url, {
       width: 150,

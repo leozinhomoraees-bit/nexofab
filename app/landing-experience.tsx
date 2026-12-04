@@ -543,7 +543,7 @@ export function LandingExperience() {
                 <div className="nf-dots" aria-hidden="true">
                   <i /><i /><i />
                 </div>
-                <span className="nf-stage-url">nexofab.vercel.app/gestao</span>
+                <span className="nf-stage-url">nexofab.com.br/gestao</span>
                 <span className="nf-stage-badge">
                   <ShieldCheck className="size-3.5" />
                   Seus dados 100% privados e seguros

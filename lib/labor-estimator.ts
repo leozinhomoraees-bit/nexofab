@@ -7,6 +7,9 @@ export type LaborEstimateInput = {
   description?: string;
   material?: string;
   letterCount?: number;
+  letterConstruction?: string;
+  hasLogo?: boolean;
+  hasBackplate?: boolean;
   neonLengthM?: number;
   printTimeHours?: number;
   faces?: number;
@@ -68,6 +71,10 @@ export function estimateLabor(input: LaborEstimateInput): LaborEstimate {
       minutes = 12 + quantity * 2.5;
       factors.push(`${quantity} objeto(s)`, "posicionamento, foco, limpeza e conferência");
       break;
+    case "placa_simples":
+      minutes = 8 + Math.ceil(quantity / 10) * 3 + area * 8;
+      factors.push(`${area.toFixed(2)} m² de corte, acabamento e conferência`, `${quantity} placa(s)`);
+      break;
     case "placa_adesivada":
       minutes = 8 + Math.ceil(quantity / 10) * 4 + area * 15;
       factors.push(`${area.toFixed(2)} m² de preparação e aplicação`, `${quantity} placa(s) processadas em ${Math.ceil(quantity / 10)} lote(s)`);
@@ -94,8 +101,16 @@ export function estimateLabor(input: LaborEstimateInput): LaborEstimate {
       break;
     case "letra_caixa": {
       const letters = Math.max(1, positive(input.letterCount, quantity));
-      minutes = 25 + letters * (input.illuminated ? 8 : 5) + area * 12 + (input.painted ? 20 : 0);
-      factors.push(`${letters} letra(s)`, input.illuminated ? "montagem e teste dos LEDs" : "montagem e acabamento");
+      const mode = input.letterConstruction || "face_retorno";
+      const lit = Boolean(input.illuminated) || mode === "iluminada_frontal" || mode === "retroiluminada_halo";
+      const perLetter = mode === "solida" ? (input.hasBackplate ? 4 : 2.5) : mode === "impressao_3d" ? (lit ? 7 : 4.5) : lit ? 9 : 6;
+      const baseSetup = mode === "solida" ? 15 : mode === "impressao_3d" ? 20 : 30;
+      minutes = baseSetup + letters * perLetter + (input.hasLogo ? 15 : 0) + area * (mode === "solida" ? 6 : 12) + (input.painted ? 25 : 0) + (input.hasBackplate && mode !== "solida" ? 15 : 0);
+      factors.push(
+        `${letters} letra(s)${input.hasLogo ? " + logotipo" : ""}`,
+        mode === "solida" ? (input.hasBackplate ? "corte, colagem do aplique e limpeza" : "corte, lixamento e limpeza") : mode === "impressao_3d" ? "acabamento 3D e montagem" : lit ? "solda/dobra do retorno, LEDs, fonte e teste elétrico" : "solda/dobra do retorno e acabamento",
+      );
+      if (input.painted) factors.push("preparação e pintura");
       break;
     }
     case "placa_acm_letra_caixa": {

@@ -9,7 +9,8 @@ export type ProjectApplique = {
   quantity: number;
 };
 
-export type VectorPiece = { label?: string; widthMm: number; heightMm: number; quantity?: number };
+export type LetterConstruction = "solida" | "face_retorno" | "iluminada_frontal" | "retroiluminada_halo" | "impressao_3d";
+export type VectorPiece = { label?: string; widthMm: number; heightMm: number; quantity?: number; perimeterMm?: number };
 export type AdditionalVinyl = { id?: string; materialId: string; lengthM: number };
 
 type Material = { id: string; name: string; category: string; format: string; package_cost: number; purchase_quantity: number; width_mm?: number | null; usable_width_mm?: number | null; height_mm?: number | null; length_m?: number | null; thickness_mm?: number | null; default_waste_percent: number };
@@ -38,7 +39,7 @@ export type SpecialProjectInput = {
   adhesiveSides?: number; applicationCostPerM2?: number;
   vinylCutIncluded?: boolean; transferMaskIncluded?: boolean; weedingCost?: number; adhesiveLengthM?: number; additionalVinyls?: AdditionalVinyl[];
   batchProduction?: boolean; batchProductionConfigured?: boolean;
-  letterProduction?: "pvc" | "3d"; letterConstruction?: "solida" | "face_retorno"; letterWidthMm?: number; letterHeightMm?: number; letterSpacingMm?: number; filamentWeightGrams?: number; vectorPieces?: VectorPiece[];
+  letterProduction?: "pvc" | "3d"; letterConstruction?: LetterConstruction; letterText?: string; letterFontProportion?: "condensada" | "normal" | "larga"; letterWidthMm?: number; letterHeightMm?: number; letterSpacingMm?: number; letterPerimeterFactor?: number; letterFillFactor?: number; letterBackMaterialId?: string; letterLogoIncluded?: boolean; letterLogoWidthMm?: number; letterLogoHeightMm?: number; vectorTotalPerimeterMm?: number; paintRatePerM2?: number; pinsPerLetter?: number; templateIncluded?: boolean; templateCost?: number; filamentWeightGrams?: number; vectorPieces?: VectorPiece[];
   filamentCostPerKg?: number; printTimeHours?: number; supportWastePercent?: number; modelingHours?: number;
   neonLengthM?: number; neonCostPerMeter?: number; neonWattsPerMeter?: number; wiringCost?: number;
   totemFaces?: number; foundationCost?: number; basePlateCost?: number; accessDoorCost?: number; electricalCost?: number;
@@ -181,7 +182,7 @@ function machineLine(machine: Machine | undefined, settings: Settings, minutes: 
   return cost;
 }
 
-function fixingLine(input: SpecialProjectInput, materials: Material[], perimeterM: number, lines: Line[], stock: Stock[], metrics: Record<string, string | number | boolean>, perimeterFormula = "") {
+function fixingLine(input: SpecialProjectInput, materials: Material[], perimeterM: number, lines: Line[], stock: Stock[], metrics: Record<string, string | number | boolean>, perimeterFormula = "", unitAuto?: { quantity: number; detail: string }) {
   const fixing = materials.find((item) => item.id === input.fixingMaterialId);
   let calculatedQuantity = 0;
   if (fixing) {
@@ -190,6 +191,7 @@ function fixingLine(input: SpecialProjectInput, materials: Material[], perimeter
     const unitary = fixing.format === "unidade";
     if (override > 0) calculatedQuantity = override;
     else if (linear) calculatedQuantity = perimeterM;
+    else if (unitary && unitAuto && unitAuto.quantity > 0) calculatedQuantity = unitAuto.quantity;
     else if (unitary) calculatedQuantity = Math.max(4, Math.ceil(perimeterM * 1000 / Math.max(n(input.fixingSpacingMm), 50)));
     else calculatedQuantity = 1;
     const amount = calculatedQuantity * unitCost(fixing);
@@ -198,9 +200,11 @@ function fixingLine(input: SpecialProjectInput, materials: Material[], perimeter
       ? `${round(calculatedQuantity, 3)} ${unit} informados para o projeto`
       : linear
         ? `${perimeterFormula ? `${perimeterFormula} · ` : ""}${round(perimeterM, 3)} m de perímetro = ${round(calculatedQuantity, 3)} m de fixação`
-        : unitary
-          ? `${round(perimeterM, 3)} m de perímetro · 1 ponto a cada ${round(Math.max(n(input.fixingSpacingMm), 50), 0)} mm = ${Math.ceil(calculatedQuantity)} unidade(s)`
-          : `${round(calculatedQuantity, 3)} ${unit} por projeto`;
+        : unitary && unitAuto && unitAuto.quantity > 0
+          ? unitAuto.detail
+          : unitary
+            ? `${round(perimeterM, 3)} m de perímetro · 1 ponto a cada ${round(Math.max(n(input.fixingSpacingMm), 50), 0)} mm = ${Math.ceil(calculatedQuantity)} unidade(s)`
+            : `${round(calculatedQuantity, 3)} ${unit} por projeto`;
     lines.push({ key: "automatic-fixing", label: `Fixação · ${fixing.name}`, detail, amount });
     stock.push({ materialId: fixing.id, materialName: fixing.name, quantity: calculatedQuantity, unit, source: "fixacao" });
     Object.assign(metrics, { fixingMaterial: fixing.name, fixingQuantity: round(calculatedQuantity, 3), fixingUnit: unit, fixingPerimeterM: round(perimeterM, 3), fixingSpacingMm: unitary ? Math.max(n(input.fixingSpacingMm), 50) : 0 });
@@ -856,38 +860,229 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
     materialUsage = `${bars} barra(s) de ${primary.name} + ${faces} face(s) em ${secondary.name}`;
     Object.assign(metrics, { bars, profileUsedM: round(usedM, 2), faces, depthMm: n(input.depthMm), crossbars, estimatedWeldM: round(weldM, 2), painted: Boolean(input.paintIncluded), fixing: input.fixingType || "não informado", foundationIncluded: n(input.foundationCost) > 0, electricalIncluded: n(input.electricalCost) > 0 });
   } else if (input.kind === "letra_caixa") {
-    const letters = Math.max(1, n(input.letterCount || 1)), waste = n(input.wastePercent || primary.default_waste_percent);
+    const construction: LetterConstruction = input.letterConstruction || "face_retorno";
+    const isSolid = construction === "solida";
+    const is3d = construction === "impressao_3d";
+    const hasReturn = !isSolid && !is3d;
+    const isIlluminated = construction === "iluminada_frontal" || construction === "retroiluminada_halo" || (!isSolid && Boolean(input.illuminated));
+    const letters = Math.max(1, Math.round(n(input.letterCount || 1)));
+    const waste = n(input.wastePercent ?? primary.default_waste_percent);
+    const spacing = Math.max(0, n(input.letterSpacingMm ?? 3));
+    const hasLogo = Boolean(input.letterLogoIncluded && n(input.letterLogoWidthMm) > 0 && n(input.letterLogoHeightMm) > 0);
+    const logoWidth = hasLogo ? n(input.letterLogoWidthMm) : 0;
+    const logoHeight = hasLogo ? n(input.letterLogoHeightMm) : 0;
     const vectorPieces = (input.vectorPieces ?? []).filter((piece) => n(piece.widthMm) && n(piece.heightMm));
     const pieceWidth = n(input.letterWidthMm) || w / letters;
     const pieceHeight = n(input.letterHeightMm) || h;
-    const pieces = vectorPieces.length ? vectorPieces.map((piece) => ({ ...piece, quantity: Math.max(1, n(piece.quantity || 1)) * q })) : [{ label: "Letra média", widthMm: pieceWidth, heightMm: pieceHeight, quantity: letters * q }];
-    const spacing = n(input.letterSpacingMm || 3);
-    const uniformLayout = vectorPieces.length ? null : sheet(primary, pieceWidth + spacing, pieceHeight + spacing, letters * q, 0);
-    const nesting = vectorPieces.length ? nestRectangles(primary, pieces, spacing) : {
-      sheets: uniformLayout!.sheets,
-      pieces: letters * q,
-      netArea: pieceWidth * pieceHeight * letters * q / 1e6,
-      envelopeArea: (pieceWidth + spacing) * (pieceHeight + spacing) * letters * q / 1e6,
-      availableArea: uniformLayout!.purchasedArea,
+    const pieces = vectorPieces.length
+      ? [
+          ...vectorPieces.map((piece) => ({ ...piece, quantity: Math.max(1, n(piece.quantity || 1)) * q })),
+          ...(hasLogo ? [{ label: "Logotipo / símbolo", widthMm: logoWidth, heightMm: logoHeight, quantity: q }] : []),
+        ]
+      : [
+          { label: "Letra média", widthMm: pieceWidth, heightMm: pieceHeight, quantity: letters * q },
+          ...(hasLogo ? [{ label: "Logotipo / símbolo", widthMm: logoWidth, heightMm: logoHeight, quantity: q }] : []),
+        ];
+
+    const perimeterFactor = Math.max(1, n(input.letterPerimeterFactor || 1.75));
+    const fillFactor = Math.min(1, Math.max(0.2, n(input.letterFillFactor || 0.55)));
+    const logoPerimeterMm = hasLogo ? 2 * (logoWidth + logoHeight) * 1.45 : 0;
+    const perimeterSource = n(input.vectorTotalPerimeterMm) > 0
+      ? "vetor SVG exato"
+      : n(input.perimeterMm) > 0
+        ? "perímetro informado"
+        : `estimativa realista (${round(perimeterFactor, 2)}× retângulo)`;
+    const perimeterM = n(input.vectorTotalPerimeterMm) > 0
+      ? (n(input.vectorTotalPerimeterMm) + logoPerimeterMm) / 1000 * q
+      : n(input.perimeterMm) > 0
+        ? (n(input.perimeterMm) * letters + logoPerimeterMm) / 1000 * q
+        : (2 * (pieceWidth + pieceHeight) * perimeterFactor * letters + logoPerimeterMm) / 1000 * q;
+
+    const netRectAreaM2 = vectorPieces.length
+      ? (vectorPieces.reduce((sum, item) => sum + n(item.widthMm) * n(item.heightMm) * Math.max(1, n(item.quantity || 1)), 0) + (hasLogo ? logoWidth * logoHeight : 0)) * q / 1e6
+      : (pieceWidth * pieceHeight * letters + (hasLogo ? logoWidth * logoHeight : 0)) * q / 1e6;
+
+    const backMaterial = input.letterBackMaterialId ? materials.find((item) => item.id === input.letterBackMaterialId) : null;
+    const nestSheetLayer = (sheetMat: Material, layerWaste: number) => {
+      const uniform = !vectorPieces.length && !hasLogo ? sheet(sheetMat, pieceWidth + spacing, pieceHeight + spacing, letters * q, 0) : null;
+      const layout = uniform
+        ? { sheets: uniform.sheets, pieces: letters * q, netArea: netRectAreaM2, envelopeArea: (pieceWidth + spacing) * (pieceHeight + spacing) * letters * q / 1e6, availableArea: uniform.purchasedArea, capacity: uniform.capacity }
+        : { ...nestRectangles(sheetMat, pieces, spacing), capacity: null as number | null };
+      const sArea = n(sheetMat.width_mm) * n(sheetMat.height_mm) / 1e6;
+      const chargeable = Math.min(layout.availableArea, layout.envelopeArea * (1 + layerWaste / 100));
+      const eqSheets = chargeable / Math.max(sArea, .000001);
+      const cost = eqSheets * unitCost(sheetMat);
+      return { layout, chargeable, reusable: Math.max(0, layout.availableArea - chargeable), wasteArea: Math.max(0, chargeable - layout.netArea), eqSheets, cost };
     };
-    const sheetArea = n(primary.width_mm) * n(primary.height_mm) / 1e6;
-    const chargeableArea = Math.min(nesting.availableArea, nesting.envelopeArea * (1 + waste / 100));
-    const equivalentSheets = chargeableArea / Math.max(sheetArea, .000001);
-    const faceCost = equivalentSheets * unitCost(primary);
-    effectiveArea = nesting.netArea;
-    materialCost = faceCost; purchasedArea = chargeableArea; wasteArea = Math.max(0, chargeableArea - nesting.netArea);
-    calculatedWasteCost = purchasedArea ? materialCost * wasteArea / purchasedArea : 0;
-    lines.push({ key: "faces", label: primary.name, detail: `${nesting.sheets} chapa(s) física(s) a separar · ${nesting.pieces} letra(s) encaixadas individualmente com ${round(spacing, 1)} mm de espaçamento${uniformLayout ? ` · até ${uniformLayout.capacity} letra(s) por chapa` : ""} · custo apropriado em ${round(equivalentSheets, 4)} chapa`, amount: faceCost });
-    stock.push({ materialId: primary.id, materialName: primary.name, quantity: equivalentSheets, unit: "un equivalente", source: "faces" });
-    const averagePerimeterMm = n(input.perimeterMm) || 2 * (pieceWidth + pieceHeight);
-    const perimeterM = averagePerimeterMm / 1000 * letters * q;
-    const solid = input.letterConstruction === "solida";
-    if (!solid && secondary) { const returnArea = perimeterM * n(input.depthMm) / 1000; const qty = secondary.format === "rolo" ? returnArea / Math.max(n(secondary.usable_width_mm || secondary.width_mm) / 1000, .001) : secondary.format === "chapa" ? returnArea / Math.max(n(secondary.width_mm) * n(secondary.height_mm) / 1e6, .001) : returnArea; const amount = qty * unitCost(secondary); lines.push({ key: "returns", label: secondary.name, detail: `${round(perimeterM, 2)} m de perímetro · ${round(returnArea, 3)} m² de lateral`, amount }); stock.push({ materialId: secondary.id, materialName: secondary.name, quantity: qty, unit: secondary.format === "rolo" ? "m" : secondary.format === "chapa" ? "un equivalente" : "m²", source: "laterais" }); materialCost += amount; }
-    if (input.paintIncluded && n(input.paintCost)) lines.push({ key: "letter-paint", label: "Pintura das letras", detail: "Tinta e preparação informadas neste orçamento", amount: n(input.paintCost) });
-    let modules = 0, supplies = 0;
-    if (input.illuminated) { modules = Math.ceil(effectiveArea * Math.max(n(input.ledModulesPerM2), 1)); supplies = Math.ceil(modules * n(input.ledModuleWatts) / Math.max(n(input.powerSupplyWatts), 1)); if (tertiary) { const ledCost = modules * unitCost(tertiary); lines.push({ key: "led", label: tertiary.name, detail: `${modules} módulo(s) LED`, amount: ledCost }); stock.push({ materialId: tertiary.id, materialName: tertiary.name, quantity: modules, unit: "un", source: "iluminacao" }); materialCost += ledCost; } else metrics.ledPending = true; if (supplies && n(input.powerSupplyUnitCost)) lines.push({ key: "supplies", label: "Fontes e elétrica", detail: `${supplies} fonte(s)`, amount: supplies * n(input.powerSupplyUnitCost) }); }
-    materialUsage = `${nesting.sheets} chapa(s) a separar · ${nesting.pieces} peça(s) encaixadas${solid ? " · letras maciças, sem lateral" : " · face e retorno"}${input.illuminated ? ` · ${modules} LEDs` : ""}`;
-    Object.assign(metrics, { lettersPerSign: letters, totalLetters: letters * q, lettersPerSheet: uniformLayout?.capacity ?? "vetor variável", vectorPieces: vectorPieces.length, sheetsToPrepare: nesting.sheets, equivalentSheetsCharged: round(equivalentSheets, 4), reusableSheetAreaM2: round(Math.max(0, nesting.availableArea - chargeableArea), 4), faceAreaM2: round(effectiveArea, 3), perimeterM: round(perimeterM, 3), construction: solid ? "PVC/acrílico maciço, sem lateral" : "Face com retorno", ledModules: modules, powerSupplies: supplies, painted: Boolean(input.paintIncluded), fixing: input.fixingType || "não informado" });
+
+    let sheetsToPrepare = 0;
+    let equivalentSheetsCharged = 0;
+    let reusableSheetAreaM2 = 0;
+    let lettersPerSheet: number | string = "vetor variável";
+
+    if (is3d) {
+      if (primary.category !== "filamento") throw new Error("Para letra-caixa em impressão 3D, selecione um material cadastrado como Filamento 3D.");
+      const gramsPerSign = n(input.filamentWeightGrams);
+      if (gramsPerSign <= 0) throw new Error("Informe o peso total de filamento (g) indicado pelo fatiador.");
+      const supportWaste = n(input.supportWastePercent ?? 10);
+      const netGrams = gramsPerSign * q;
+      const totalGrams = netGrams * (1 + supportWaste / 100);
+      const kg = totalGrams / 1000;
+      const kgRate = n(input.filamentCostPerKg) > 0 ? n(input.filamentCostPerKg) : unitCost(primary);
+      const filamentCost = kg * kgRate;
+      effectiveArea = netRectAreaM2;
+      materialCost = filamentCost;
+      purchasedArea = netRectAreaM2 * (1 + supportWaste / 100);
+      wasteArea = netRectAreaM2 * (supportWaste / 100);
+      calculatedWasteCost = filamentCost * (supportWaste / (100 + supportWaste));
+      lines.push({ key: "faces", label: `Filamento 3D · ${primary.name}`, detail: `${letters * q} letra(s)${hasLogo ? ` + ${q} logo` : ""} · ${round(netGrams, 1)} g + ${round(supportWaste, 1)}% suportes/perda = ${round(totalGrams, 1)} g (${round(kg, 3)} kg)`, amount: filamentCost });
+      stock.push({ materialId: primary.id, materialName: primary.name, quantity: round(kg, 6), unit: "kg", source: "faces" });
+      if (n(input.printTimeHours) > 0 && calculatedMachineMinutes <= 0) calculatedMachineMinutes = n(input.printTimeHours) * 60 * q;
+      if (n(input.modelingHours) > 0) lines.push({ key: "letter-3d-modeling", label: "Modelagem / preparação 3D", detail: `${round(n(input.modelingHours), 2)} h`, amount: n(input.modelingHours) * (n(settings.labor_cost_hour) + n(settings.overhead_hour)) });
+      lettersPerSheet = "impressão 3D";
+    } else {
+      if (primary.format !== "chapa") throw new Error("O material da face precisa estar cadastrado no formato Chapa.");
+      const faceNest = nestSheetLayer(primary, waste);
+      effectiveArea = faceNest.layout.netArea;
+      materialCost = faceNest.cost;
+      purchasedArea = faceNest.chargeable;
+      wasteArea = faceNest.wasteArea;
+      calculatedWasteCost = faceNest.chargeable ? faceNest.cost * faceNest.wasteArea / faceNest.chargeable : 0;
+      sheetsToPrepare = faceNest.layout.sheets;
+      equivalentSheetsCharged = faceNest.eqSheets;
+      reusableSheetAreaM2 = faceNest.reusable;
+      lettersPerSheet = faceNest.layout.capacity ?? "encaixe variável";
+      lines.push({ key: "faces", label: `${isSolid ? "Chapa da letra" : "Face"} · ${primary.name}`, detail: `${faceNest.layout.sheets} chapa(s) física(s) · ${faceNest.layout.pieces} peça(s) com ${round(spacing, 1)} mm de folga${faceNest.layout.capacity ? ` · até ${faceNest.layout.capacity}/chapa` : ""} · ${round(faceNest.eqSheets, 4)} chapa eq. (${round(faceNest.reusable, 3)} m² retalho)`, amount: faceNest.cost });
+      stock.push({ materialId: primary.id, materialName: primary.name, quantity: round(faceNest.eqSheets, 6), unit: "un equivalente", source: "faces" });
+    }
+
+    let returnAreaM2 = 0;
+    if (hasReturn && secondary) {
+      const returnWaste = n(input.wastePercent ?? secondary.default_waste_percent);
+      const depthMm = n(input.depthMm);
+      const rawReturnArea = perimeterM * depthMm / 1000;
+      returnAreaM2 = rawReturnArea * (1 + returnWaste / 100);
+      let qty = 0;
+      let unitLabel = "m²";
+      let detail = "";
+      if (secondary.format === "metro") {
+        qty = perimeterM * (1 + returnWaste / 100);
+        unitLabel = "m";
+        detail = `${round(perimeterM, 2)} m perímetro + ${round(returnWaste, 1)}% perda = ${round(qty, 2)} m de perfil/fita`;
+      } else if (secondary.format === "barra") {
+        const barLen = Math.max(n(secondary.length_m), 0.1);
+        const linearNeed = perimeterM * (1 + returnWaste / 100);
+        qty = Math.ceil(linearNeed / barLen);
+        unitLabel = "un";
+        detail = `${round(linearNeed, 2)} m necessários · ${qty} barra(s) de ${barLen} m`;
+      } else if (secondary.format === "rolo") {
+        const rollWidthM = Math.max(n(secondary.usable_width_mm || secondary.width_mm) / 1000, .001);
+        qty = returnAreaM2 / rollWidthM;
+        unitLabel = "m";
+        detail = `${round(perimeterM, 2)} m perímetro × ${round(depthMm, 0)} mm prof. + ${round(returnWaste, 1)}% perda = ${round(returnAreaM2, 3)} m² (${round(qty, 2)} m de bobina)`;
+      } else if (secondary.format === "chapa") {
+        const secSheetArea = Math.max(n(secondary.width_mm) * n(secondary.height_mm) / 1e6, .001);
+        qty = returnAreaM2 / secSheetArea;
+        unitLabel = "un equivalente";
+        detail = `${round(perimeterM, 2)} m perímetro × ${round(depthMm, 0)} mm prof. + ${round(returnWaste, 1)}% perda = ${round(returnAreaM2, 3)} m² (${round(qty, 3)} chapa eq.)`;
+      } else {
+        qty = returnAreaM2;
+        detail = `${round(perimeterM, 2)} m perímetro × ${round(depthMm, 0)} mm prof. + ${round(returnWaste, 1)}% perda = ${round(returnAreaM2, 3)} m²`;
+      }
+      const amount = qty * unitCost(secondary);
+      lines.push({ key: "returns", label: `Lateral / retorno · ${secondary.name}`, detail, amount });
+      stock.push({ materialId: secondary.id, materialName: secondary.name, quantity: round(qty, 6), unit: unitLabel, source: "laterais" });
+      materialCost += amount;
+      purchasedArea += returnAreaM2;
+      wasteArea += Math.max(0, returnAreaM2 - rawReturnArea);
+      calculatedWasteCost += returnAreaM2 ? amount * Math.max(0, returnAreaM2 - rawReturnArea) / returnAreaM2 : 0;
+    }
+
+    if (backMaterial) {
+      if (backMaterial.format !== "chapa") throw new Error("O material complementar (fundo, tampa traseira ou aplique frontal) precisa estar cadastrado no formato Chapa.");
+      const backWaste = n(input.wastePercent ?? backMaterial.default_waste_percent);
+      const backNest = nestSheetLayer(backMaterial, backWaste);
+      const layerRole = isSolid ? "Aplique frontal" : is3d ? "Face frontal" : construction === "retroiluminada_halo" ? "Tampa traseira" : "Fundo das letras";
+      lines.push({ key: "letter-backplate", label: `${layerRole} · ${backMaterial.name}`, detail: `${backNest.layout.sheets} chapa(s) física(s) · ${backNest.layout.pieces} peça(s) · ${round(backNest.eqSheets, 4)} chapa eq. (${round(backNest.reusable, 3)} m² retalho)`, amount: backNest.cost });
+      stock.push({ materialId: backMaterial.id, materialName: backMaterial.name, quantity: round(backNest.eqSheets, 6), unit: "un equivalente", source: "fundo-letra" });
+      materialCost += backNest.cost;
+      purchasedArea += backNest.chargeable;
+      wasteArea += backNest.wasteArea;
+      calculatedWasteCost += backNest.chargeable ? backNest.cost * backNest.wasteArea / backNest.chargeable : 0;
+    }
+
+    const paintedAreaM2 = effectiveArea * fillFactor + (isSolid ? perimeterM * (n(primary.thickness_mm) || 10) / 1000 : perimeterM * n(input.depthMm) / 1000);
+    if (input.paintIncluded) {
+      const directPaint = n(input.paintCost);
+      const ratePaint = n(input.paintRatePerM2);
+      if (directPaint > 0) {
+        lines.push({ key: "letter-paint", label: "Pintura das letras", detail: `Valor informado · área estimada ${round(paintedAreaM2, 3)} m² (faces + laterais)`, amount: directPaint });
+      } else if (ratePaint > 0) {
+        lines.push({ key: "letter-paint", label: "Pintura das letras", detail: `${round(paintedAreaM2, 3)} m² (faces + laterais) × R$ ${round(ratePaint, 2)}/m²`, amount: paintedAreaM2 * ratePaint });
+      }
+    }
+
+    let modules = 0, supplies = 0, totalLedWatts = 0;
+    if (isIlluminated) {
+      const litAreaM2 = effectiveArea * fillFactor;
+      const totalElements = letters * q + (hasLogo ? q : 0);
+      modules = Math.max(totalElements, Math.ceil(litAreaM2 * Math.max(n(input.ledModulesPerM2 || 60), 1)));
+      totalLedWatts = modules * n(input.ledModuleWatts || 0.72);
+      const safePsuCapacityW = Math.max(n(input.powerSupplyWatts || 100) * 0.8, 1);
+      supplies = Math.max(1, Math.ceil(totalLedWatts / safePsuCapacityW));
+      if (tertiary) {
+        const ledCost = modules * unitCost(tertiary);
+        lines.push({ key: "led", label: `Iluminação LED · ${tertiary.name}`, detail: `${modules} módulo(s) · ${round(litAreaM2, 3)} m² úteis (${round(fillFactor * 100, 0)}% preenchimento) · ${round(totalLedWatts, 1)} W`, amount: ledCost });
+        stock.push({ materialId: tertiary.id, materialName: tertiary.name, quantity: modules, unit: "un", source: "iluminacao" });
+        materialCost += ledCost;
+      } else metrics.ledPending = true;
+      if (supplies && n(input.powerSupplyUnitCost)) {
+        lines.push({ key: "supplies", label: "Fontes 12V (com 20% de folga)", detail: `${supplies} fonte(s) de ${n(input.powerSupplyWatts || 100)} W para ${round(totalLedWatts, 1)} W`, amount: supplies * n(input.powerSupplyUnitCost) });
+      }
+      if (n(input.wiringCost)) {
+        lines.push({ key: "letter-wiring", label: "Fiação, conectores e elétrica", detail: "Cabos, solda elétrica, conectores e proteção", amount: n(input.wiringCost) });
+      }
+    }
+
+    if (n(input.finishingCost)) {
+      lines.push({ key: "letter-finishing", label: "Solda, cola, lixamento e montagem", detail: "Fechamento e acabamento das letras", amount: n(input.finishingCost) });
+    }
+    if (input.templateIncluded && n(input.templateCost)) {
+      lines.push({ key: "letter-template", label: "Gabarito de instalação impresso", detail: `Molde em escala real (${round(w / 1000, 2)} × ${round(h / 1000, 2)} m)`, amount: n(input.templateCost) });
+    }
+
+    const constructionLabels: Record<LetterConstruction, string> = {
+      solida: backMaterial ? "Maciça com aplique frontal" : "Maciça recortada, sem lateral",
+      face_retorno: "Caixa fechada (face + retorno)",
+      iluminada_frontal: "Iluminação frontal em LED",
+      retroiluminada_halo: "Retroiluminada / efeito halo em LED",
+      impressao_3d: "Impressão 3D",
+    };
+    const totalPieces = letters * q + (hasLogo ? q : 0);
+    materialUsage = is3d
+      ? `${totalPieces} peça(s) em impressão 3D (${primary.name})${backMaterial ? ` + face ${backMaterial.name}` : ""}${isIlluminated ? ` · ${modules} LEDs` : ""}`
+      : `${sheetsToPrepare} chapa(s) a separar · ${totalPieces} peça(s) · ${constructionLabels[construction]} · perímetro ${round(perimeterM, 2)} m (${perimeterSource})${isIlluminated ? ` · ${modules} LEDs / ${supplies} fonte(s)` : ""}`;
+    Object.assign(metrics, {
+      lettersPerSign: letters,
+      totalLetters: letters * q,
+      hasLogo,
+      lettersPerSheet,
+      vectorPieces: vectorPieces.length,
+      sheetsToPrepare,
+      equivalentSheetsCharged: round(equivalentSheetsCharged, 4),
+      reusableSheetAreaM2: round(reusableSheetAreaM2, 4),
+      faceAreaM2: round(effectiveArea, 3),
+      paintedAreaM2: round(paintedAreaM2, 3),
+      perimeterM: round(perimeterM, 3),
+      perimeterSource,
+      construction: constructionLabels[construction],
+      ledModules: modules,
+      ledTotalWatts: round(totalLedWatts, 1),
+      powerSupplies: supplies,
+      painted: Boolean(input.paintIncluded),
+      templateIncluded: Boolean(input.templateIncluded),
+      fixing: input.fixingType || "não informado",
+    });
   } else if (input.kind === "medalha") {
     if (primary.format !== "chapa") throw new Error("O material da medalha precisa estar cadastrado como chapa.");
     const shape = input.medalShape || "circular";
@@ -1199,7 +1394,19 @@ export function calculateSpecialProject(input: SpecialProjectInput, materials: M
       : input.kind === "totem"
         ? `${Math.max(1, Math.min(2, Math.round(n(input.totemFaces || 2))))} face(s) × [2 × (${round(w / 1000, 3)} + ${round(h / 1000, 3)})] × ${q} un`
         : `2 × (${round(w / 1000, 3)} + ${round(h / 1000, 3)}) × ${q} un`;
-    fixingLine(input, materials, fixingPerimeterM, lines, stock, metrics, perimeterFormula);
+    const letterUnitAuto = input.kind === "letra_caixa" && n(input.pinsPerLetter) > 0 && /pino|espa[çc]ador|parafuso/i.test(input.fixingType || "")
+      ? (() => {
+          const lettersQty = Math.max(1, Math.round(n(input.letterCount || 1))) * q;
+          const pinsEach = Math.max(1, Math.round(n(input.pinsPerLetter)));
+          const logoPins = input.letterLogoIncluded && n(input.letterLogoWidthMm) > 0 && n(input.letterLogoHeightMm) > 0 ? Math.max(4, pinsEach) * q : 0;
+          const totalPins = lettersQty * pinsEach + logoPins;
+          return {
+            quantity: totalPins,
+            detail: `${lettersQty} letra(s) × ${pinsEach} un/letra${logoPins ? ` + ${logoPins} do logo` : ""} = ${totalPins} unidade(s)`,
+          };
+        })()
+      : undefined;
+    fixingLine(input, materials, fixingPerimeterM, lines, stock, metrics, perimeterFormula, letterUnitAuto);
   }
 
   if (input.varnishIncluded && varnishArea > 0) {

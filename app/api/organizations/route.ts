@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { seedStarterCatalog, type StarterProfileId } from "@/lib/starter-catalogs";
 
 export const dynamic = "force-dynamic";
 
-const createSchema = z.object({ tradeName: z.string().trim().min(2).max(120) });
+const createSchema = z.object({
+  tradeName: z.string().trim().min(2).max(120),
+  starterProfile: z.enum(["comunicacao_visual", "fachadas_luminosos", "laser_brindes", "impressao_3d", "vazio"]).optional().default("comunicacao_visual"),
+});
 const switchSchema = z.object({ organizationId: z.string().uuid() });
 
 async function authenticatedClient() {
@@ -46,7 +50,16 @@ export async function POST(request: Request) {
 
   const { data, error } = await supabase.rpc("create_organization", { p_trade_name: parsed.data.tradeName });
   if (error || !data) return Response.json({ error: "Não foi possível criar a empresa." }, { status: 500 });
-  return Response.json({ organizationId: data }, { status: 201 });
+
+  let starterCounts = { materials: 0, machines: 0, products: 0 };
+  if (parsed.data.starterProfile && parsed.data.starterProfile !== "vazio") {
+    try {
+      starterCounts = await seedStarterCatalog(supabase, user.id, parsed.data.starterProfile as StarterProfileId);
+    } catch {
+      // Não bloqueia a criação da empresa caso o catálogo inicial falhe parcialmente
+    }
+  }
+  return Response.json({ organizationId: data, starterCounts }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
